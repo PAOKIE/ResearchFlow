@@ -1,0 +1,397 @@
+{
+  "name": "ResearchFlow P0.6 - Webhook 自动初筛工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Webhook 鉴权、异步握手与 SSRF 防护\n- **入口**：`POST /webhook/researchflow-screen`（`responseMode: onReceived`），收到请求后立即返回 HTTP 200 JSON，后续筛选在 n8n 内异步继续执行\n- **环境变量**：启动 n8n 前需设置 `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` 与随机令牌 `RESEARCHFLOW_WEBHOOK_TOKEN`\n- **恒定时间校验**：工作流 JSON **绝不硬编码任何令牌**；节点从 `$env.RESEARCHFLOW_WEBHOOK_TOKEN` 读取并与请求头 `x-researchflow-token`（大小写不敏感）做纯 JS 恒定时间逐字符 XOR 比对\n- **防 SSRF 白名单**：`taskId` / `projectId` 必须匹配 `/^[a-f0-9]{32}$/`，`callbackBaseUrl` 严格限定为 `http://(127.0.0.1|localhost):<port>`，否则直接拒绝且不调用 Python API",
+        "height": 230,
+        "width": 780,
+        "color": 5
+      },
+      "id": "30000000-0000-4000-8000-000000000101",
+      "name": "说明：Webhook 鉴权与防护",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 分流、单篇容错与单次汇总说明\n- **检查是否有待初筛项**：仅当存在 `route === 'screen' && status === 'queued'` 时进入拆分与逐篇循环；否则（0 条、全缺摘要、全全文复筛、已完成或已取消）直达「汇总查询任务」\n- **仅保留排队中的初筛项**：明确跳过 `needs_abstract`、`fulltext_review`、`suggested`、`failed`、`cancelled`，避免误调或重复调用模型\n- **逐篇循环（SplitInBatches v3）**：`main[0]` (`done`) 连接「汇总查询任务」（已开启 `executeOnce: true`，确保只汇总一次）；`main[1]` (`loop`) 连接「调用单篇初筛」并回环\n- **单篇容错**：「调用单篇初筛」已设置 `continueRegularOutput`、`retryOnFail: false` 与 `timeout: 120000`；模型重试与取消检查由 Python 后端统一负责",
+        "height": 210,
+        "width": 1180,
+        "color": 4
+      },
+      "id": "30000000-0000-4000-8000-000000000102",
+      "name": "说明：分流与循环",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        980,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "researchflow-screen",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000001",
+      "webhookId": "30000000-0000-4000-8000-000000000001",
+      "name": "Webhook 触发",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        340
+      ],
+      "notes": "接收本机 Python 工作台发起的 POST /webhook/researchflow-screen。responseMode=onReceived 收到后立即返回 200 JSON，不在 HTTP 握手阶段阻塞整批筛选。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst loopbackUrlRe = /^http:\\/\\/(127\\.0\\.0\\.1|localhost):\\d{2,5}$/;\n\nfunction deny(reason) {\n  return [{\n    json: {\n      authorized: false,\n      reason,\n      taskId: '',\n      projectId: '',\n      callbackBaseUrl: '',\n    },\n  }];\n}\n\nfunction getHeaderCaseInsensitive(headers, targetName) {\n  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) {\n    return '';\n  }\n  const target = targetName.toLowerCase();\n  for (const key of Object.keys(headers)) {\n    if (key.toLowerCase() === target) {\n      const value = headers[key];\n      return typeof value === 'string' ? value : '';\n    }\n  }\n  return '';\n}\n\nfunction constantTimeEqual(a, b) {\n  if (typeof a !== 'string' || typeof b !== 'string') {\n    return false;\n  }\n  const maxLen = Math.max(a.length, b.length);\n  let diff = a.length ^ b.length;\n  for (let i = 0; i < maxLen; i += 1) {\n    const ca = i < a.length ? a.charCodeAt(i) : 0;\n    const cb = i < b.length ? b.charCodeAt(i) : 0;\n    diff |= ca ^ cb;\n  }\n  return diff === 0;\n}\n\nlet expectedToken = '';\ntry {\n  if (typeof $env === 'object' && $env !== null) {\n    const rawToken = $env.RESEARCHFLOW_WEBHOOK_TOKEN;\n    expectedToken = typeof rawToken === 'string' ? rawToken : '';\n  }\n} catch {\n  return deny('env_access_blocked');\n}\n\nif (expectedToken.length === 0 || expectedToken.trim().length === 0) {\n  return deny('missing_server_token');\n}\n\nconst firstItem = $input.first();\nconst incoming = firstItem && firstItem.json && typeof firstItem.json === 'object' ? firstItem.json : {};\nconst providedToken = getHeaderCaseInsensitive(incoming.headers, 'x-researchflow-token');\nif (providedToken.length === 0) {\n  return deny('missing_request_token');\n}\n\nif (!constantTimeEqual(expectedToken, providedToken)) {\n  return deny('invalid_token');\n}\n\nconst body = incoming.body && typeof incoming.body === 'object' && !Array.isArray(incoming.body)\n  ? incoming.body\n  : {};\n\nconst taskId = typeof body.taskId === 'string' ? body.taskId : '';\nif (!hex32Re.test(taskId)) {\n  return deny('invalid_task_id');\n}\n\nconst projectId = typeof body.projectId === 'string' ? body.projectId : '';\nif (!hex32Re.test(projectId)) {\n  return deny('invalid_project_id');\n}\n\nconst callbackBaseUrl = typeof body.callbackBaseUrl === 'string' ? body.callbackBaseUrl : '';\nif (!loopbackUrlRe.test(callbackBaseUrl)) {\n  return deny('invalid_callback_base_url');\n}\n\nconst port = Number(callbackBaseUrl.slice(callbackBaseUrl.lastIndexOf(':') + 1));\nif (!Number.isInteger(port) || port < 1 || port > 65535) {\n  return deny('invalid_callback_base_url');\n}\n\nreturn [{\n  json: {\n    authorized: true,\n    reason: 'ok',\n    taskId,\n    projectId,\n    callbackBaseUrl,\n  },\n}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000002",
+      "name": "校验令牌与本机参数",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        340
+      ],
+      "notes": "从 $env.RESEARCHFLOW_WEBHOOK_TOKEN 读取令牌并与 x-researchflow-token 请求头（大小写不敏感）做纯 JS 恒定时间逐字符 XOR 比对；同时校验 taskId/projectId 为 32 位小写十六进制、callbackBaseUrl 严格为 http://(127.0.0.1|localhost):<port>，不泄露期望令牌。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "40000000-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000003",
+      "name": "是否通过鉴权",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        340
+      ],
+      "notes": "True 继续读取本机任务条目；False 分支未连接下游，直接终止工作流，绝不调用 Python API。"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.callbackBaseUrl + '/api/tasks/' + $json.taskId }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "30000000-0000-4000-8000-000000000004",
+      "name": "读取任务条目",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        340
+      ],
+      "notes": "调用本机 GET /api/tasks/{taskId} 读取当前任务快照与条目路由/状态。仅访问已通过白名单校验的 loopback 地址。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "40000000-0000-4000-8000-000000000002",
+              "leftValue": "={{ Array.isArray($json.items) && $json.items.some((item) => item && item.route === 'screen' && item.status === 'queued') }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000005",
+      "name": "检查是否有待初筛项",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        340
+      ],
+      "notes": "判断是否存在 route=screen 且 status=queued 的待初筛条目。True 进入拆分与逐篇循环；False（无待筛项、全缺摘要、全全文复筛、已完成或已取消）直达汇总查询任务。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const task = $input.first().json;\nconst auth = $('校验令牌与本机参数').first().json;\nconst callbackBaseUrl = auth.callbackBaseUrl;\nconst taskId = auth.taskId;\nconst items = Array.isArray(task.items) ? task.items : [];\n\nreturn items.map((item) => ({\n  json: {\n    callbackBaseUrl,\n    taskId,\n    itemId: item.itemId,\n    recordId: item.recordId,\n    reportId: item.reportId,\n    route: item.route,\n    status: item.status,\n  },\n}));"
+      },
+      "id": "30000000-0000-4000-8000-000000000006",
+      "name": "拆分任务条目",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        220
+      ],
+      "notes": "拆分 items 为逐条记录，并从已校验的「校验令牌与本机参数」透传 callbackBaseUrl 与 taskId，供下游筛选与逐篇调用。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "40000000-0000-4000-8000-000000000003",
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "screen",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "40000000-0000-4000-8000-000000000004",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "queued",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000007",
+      "name": "仅保留排队中的初筛项",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        220
+      ],
+      "notes": "严格保留 route=screen 且 status=queued 的条目，跳过 needs_abstract、fulltext_review、suggested、failed、cancelled 等状态。"
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000008",
+      "name": "逐篇循环",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1820,
+        220
+      ],
+      "notes": "按 batchSize=1 逐篇执行。SplitInBatches v3 输出端口：main[0] (done) 连接汇总查询任务，main[1] (loop) 连接调用单篇初筛并回环。"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callbackBaseUrl + '/api/tasks/' + $json.taskId + '/items/' + $json.itemId + '/process' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "30000000-0000-4000-8000-000000000009",
+      "name": "调用单篇初筛",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1860,
+        480
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "调用 POST /api/tasks/{taskId}/items/{itemId}/process，请求体 {}（不传摘要全文）。关闭 n8n 二次重试（retryOnFail: false），超时 120000ms，启用 continueRegularOutput 确保单篇失败仍回环处理其余文献。"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('校验令牌与本机参数').first().json.callbackBaseUrl + '/api/tasks/' + $('校验令牌与本机参数').first().json.taskId }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "30000000-0000-4000-8000-000000000010",
+      "name": "汇总查询任务",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        340
+      ],
+      "executeOnce": true,
+      "notes": "批次结束或无需循环时查询一次任务最终状态与 counts（executeOnce: true 确保严格汇总一次）。"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook 触发": {
+      "main": [
+        [
+          {
+            "node": "校验令牌与本机参数",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "校验令牌与本机参数": {
+      "main": [
+        [
+          {
+            "node": "是否通过鉴权",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是否通过鉴权": {
+      "main": [
+        [
+          {
+            "node": "读取任务条目",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "读取任务条目": {
+      "main": [
+        [
+          {
+            "node": "检查是否有待初筛项",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "检查是否有待初筛项": {
+      "main": [
+        [
+          {
+            "node": "拆分任务条目",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "汇总查询任务",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "拆分任务条目": {
+      "main": [
+        [
+          {
+            "node": "仅保留排队中的初筛项",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "仅保留排队中的初筛项": {
+      "main": [
+        [
+          {
+            "node": "逐篇循环",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "逐篇循环": {
+      "main": [
+        [
+          {
+            "node": "汇总查询任务",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "调用单篇初筛",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调用单篇初筛": {
+      "main": [
+        [
+          {
+            "node": "逐篇循环",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000002",
+  "meta": {
+    "instanceId": "researchflow-local-template"
+  },
+  "tags": []
+}

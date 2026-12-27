@@ -1,0 +1,655 @@
+{
+  "datasetId": "p3_synthetic_fixtures_v1",
+  "labelSource": "synthetic_p3_ground_truth",
+  "warning": "全部 16 篇 PDF 均为纯合成测试夹具，与任何真实论文、作者、实验、产品无关；所有数值与结论均为人工编造，仅用于验证 P3 提取、数值、可比性与证据评测流程。",
+  "fixtureCount": 16,
+  "fixtures": [
+    {
+      "filename": "p3_01_mlp_zh.pdf",
+      "reportId": "P3-01",
+      "language": "zh",
+      "title": "基于多层感知机的压阻式差压传感器宽温区温度补偿研究（P3 合成测试夹具）",
+      "studyType": "bench",
+      "method": [
+        "MLP"
+      ],
+      "sensorType": "压阻式差压传感器",
+      "pageCount": 4,
+      "pageTitles": [
+        "基于多层感知机的压阻式差压传感器宽温区温度补偿研究（P3 合成测试夹具）",
+        "2 实验平台与 MLP 神经网络结构",
+        "3 实验结果",
+        "4 讨论与局限"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "7e4f7f4b8ceb15d0789e78d48af452d3970ebc59ed9080fefd25db5815766a43",
+      "byteSize": 142141,
+      "pageChars": [
+        467,
+        518,
+        403,
+        371
+      ],
+      "extractableChars": 1759,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_02_rbf_online_en.pdf",
+      "reportId": "P3-02",
+      "language": "en",
+      "title": "Online Adaptive Calibration of a Piezoresistive Differential Pressure Sensor Using an RBF Network on an STM32F407 Microcontroller (P3 Synthetic)",
+      "studyType": "bench",
+      "method": [
+        "RBF"
+      ],
+      "sensorType": "piezoresistive differential pressure sensor",
+      "pageCount": 4,
+      "pageTitles": [
+        "Online Adaptive Calibration of a Piezoresistive Differential Pressure Sensor Using an RBF Network on an STM32F407 Microcontroller (P3 Synthetic)",
+        "2 Real Bench Setup and Online Algorithm",
+        "3 Embedded Deployment and Results",
+        "4 Discussion and Limitations"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "bb5dba40322a187f6a4d74cdf4a7428aee730ce2f2bf540f5349839ef0687e9c",
+      "byteSize": 65725,
+      "pageChars": [
+        1145,
+        1071,
+        878,
+        714
+      ],
+      "extractableChars": 3808,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_03_svr_sim_en.pdf",
+      "reportId": "P3-03",
+      "language": "en",
+      "title": "Support Vector Regression Temperature Compensation for a Capacitive Pressure Sensor: A Finite Element Simulation Study (P3 Synthetic)",
+      "studyType": "simulation",
+      "method": [
+        "SVR"
+      ],
+      "sensorType": "capacitive pressure sensor",
+      "pageCount": 4,
+      "pageTitles": [
+        "Support Vector Regression Temperature Compensation for a Capacitive Pressure Sensor: A Finite Element Simulation Study (P3 Synthetic)",
+        "2 Finite Element Simulation Setup",
+        "3 Simulation Results",
+        "4 Limitations"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "50877039d1b733a86e7d5bd7c94ae2fd0415e1228bea9b92b86c942638107b8c",
+      "byteSize": 64563,
+      "pageChars": [
+        995,
+        774,
+        572,
+        620
+      ],
+      "extractableChars": 2961,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_04_lstm_drift_zh.pdf",
+      "reportId": "P3-04",
+      "language": "zh",
+      "title": "基于 LSTM 的差压传感器长期漂移建模与低功耗嵌入式实现（P3 合成测试夹具）",
+      "studyType": "bench",
+      "method": [
+        "LSTM"
+      ],
+      "sensorType": "差压传感器",
+      "pageCount": 4,
+      "pageTitles": [
+        "基于 LSTM 的差压传感器长期漂移建模与低功耗嵌入式实现（P3 合成测试夹具）",
+        "2 实验方法与嵌入式平台",
+        "3 实验结果",
+        "4 讨论与局限"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "c3ee0397fe54620f8dce3038e96d78b013570900b7bba9d9c929365923c02b6a",
+      "byteSize": 134858,
+      "pageChars": [
+        433,
+        500,
+        375,
+        303
+      ],
+      "extractableChars": 1611,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_05_poly_baseline_en.pdf",
+      "reportId": "P3-05",
+      "language": "en",
+      "title": "A Simple Offline Polynomial Calibration Baseline for a Piezoresistive Differential Pressure Sensor (P3 Synthetic)",
+      "studyType": "bench",
+      "method": [
+        "polynomial"
+      ],
+      "sensorType": "piezoresistive differential pressure sensor",
+      "pageCount": 4,
+      "pageTitles": [
+        "A Simple Offline Polynomial Calibration Baseline for a Piezoresistive Differential Pressure Sensor (P3 Synthetic)",
+        "2 Offline Calibration Procedure",
+        "3 Results",
+        "4 Discussion and Limitations"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "dfe6618a46b62161e87bef324c2da3dae2a0841a4c20b6ef0f10a50a07eb5d99",
+      "byteSize": 64737,
+      "pageChars": [
+        1025,
+        812,
+        535,
+        624
+      ],
+      "extractableChars": 2996,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_06_multi_algo_en.pdf",
+      "reportId": "P3-06",
+      "language": "en",
+      "title": "A Comparative Study of MLP, RBF and SVR Temperature Compensation for Piezoresistive Differential Pressure Sensors (P3 Synthetic)",
+      "studyType": "mixed",
+      "method": [
+        "MLP",
+        "RBF",
+        "SVR"
+      ],
+      "sensorType": "piezoresistive differential pressure sensor",
+      "pageCount": 4,
+      "pageTitles": [
+        "A Comparative Study of MLP, RBF and SVR Temperature Compensation for Piezoresistive Differential Pressure Sensors (P3 Synthetic)",
+        "2 Experimental Design",
+        "3 Results for Each Independent Experiment",
+        "4 Discussion and Limitations"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": true,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "b19129d26a7e1231de41154cb2c24da855e5ec8d2a69424440294b168abb368c",
+      "byteSize": 64321,
+      "pageChars": [
+        1058,
+        993,
+        660,
+        685
+      ],
+      "extractableChars": 3396,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_07_ablation_zh.pdf",
+      "reportId": "P3-07",
+      "language": "zh",
+      "title": "压阻式差压传感器温度补偿模型的消融实验研究（P3 合成测试夹具）",
+      "studyType": "bench",
+      "method": [
+        "MLP",
+        "ablation"
+      ],
+      "sensorType": "压阻式差压传感器",
+      "pageCount": 4,
+      "pageTitles": [
+        "压阻式差压传感器温度补偿模型的消融实验研究（P3 合成测试夹具）",
+        "2 实验设置与消融设计",
+        "3 消融实验结果",
+        "4 结论与局限"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": true,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "0ebffd4b1beb4babe82bfff4c682263f60dc09cde315d2dbd52341542361a4b7",
+      "byteSize": 122234,
+      "pageChars": [
+        373,
+        422,
+        426,
+        289
+      ],
+      "extractableChars": 1510,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_08_cross_device_en.pdf",
+      "reportId": "P3-08",
+      "language": "en",
+      "title": "Cross-Device Generalization of MLP Temperature Compensation Across Six Pressure Sensors from Two Production Batches (P3 Synthetic)",
+      "studyType": "bench",
+      "method": [
+        "MLP"
+      ],
+      "sensorType": "piezoresistive differential pressure sensor",
+      "pageCount": 4,
+      "pageTitles": [
+        "Cross-Device Generalization of MLP Temperature Compensation Across Six Pressure Sensors from Two Production Batches (P3 Synthetic)",
+        "2 Devices, Batches and Protocol",
+        "3 Cross-Device Results",
+        "4 Discussion and Limitations"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": true,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "4b834764e48b323abbe805e6a44096aa8ba6d4d8ef02f44e41c2c2c1e41d7153",
+      "byteSize": 63932,
+      "pageChars": [
+        1037,
+        702,
+        715,
+        562
+      ],
+      "extractableChars": 3016,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_09_resonant_mcu_zh.pdf",
+      "reportId": "P3-09",
+      "language": "zh",
+      "title": "谐振式差压传感器的温度补偿与 nRF52840 低功耗嵌入式部署（P3 合成测试夹具）",
+      "studyType": "bench",
+      "method": [
+        "MLP"
+      ],
+      "sensorType": "谐振式差压传感器",
+      "pageCount": 4,
+      "pageTitles": [
+        "谐振式差压传感器的温度补偿与 nRF52840 低功耗嵌入式部署（P3 合成测试夹具）",
+        "2 传感器特性与嵌入式平台",
+        "3 实验结果",
+        "4 讨论与局限"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "60cc04c5d339c6b82109409323e62105224b0c51c64e248c4e88996bd8e7eb4c",
+      "byteSize": 125625,
+      "pageChars": [
+        423,
+        465,
+        335,
+        314
+      ],
+      "extractableChars": 1537,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_10_unit_mismatch_en.pdf",
+      "reportId": "P3-10",
+      "language": "en",
+      "title": "A Mixed-Unit Characterization of a Capacitive Differential Pressure Sensor with Embedded Compensation (P3 Synthetic)",
+      "studyType": "bench",
+      "method": [
+        "polynomial"
+      ],
+      "sensorType": "capacitive differential pressure sensor",
+      "pageCount": 4,
+      "pageTitles": [
+        "A Mixed-Unit Characterization of a Capacitive Differential Pressure Sensor with Embedded Compensation (P3 Synthetic)",
+        "2 Sensor Specification and Test Setup",
+        "3 Results",
+        "4 Discussion and Limitations"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": true,
+        "dynamicCondition": false
+      },
+      "sha256": "71d5414962b17e8edc695c8e2ed3449eccb0bd05888e05a905d22369509070c7",
+      "byteSize": 64685,
+      "pageChars": [
+        951,
+        755,
+        577,
+        533
+      ],
+      "extractableChars": 2816,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_11_multi_exp_zh.pdf",
+      "reportId": "P3-11",
+      "language": "zh",
+      "title": "面向两种差压传感器的温度补偿方法及两组独立测试集验证（P3 合成测试夹具）",
+      "studyType": "bench",
+      "method": [
+        "MLP"
+      ],
+      "sensorType": "压阻式差压传感器、谐振式差压传感器",
+      "pageCount": 4,
+      "pageTitles": [
+        "面向两种差压传感器的温度补偿方法及两组独立测试集验证（P3 合成测试夹具）",
+        "2 两种传感器与实验设计",
+        "3 实验结果",
+        "4 讨论与局限"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": true,
+        "multiSensor": true,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "940111800ef486bb4957078e4664c6e3ad12379c4d81a9314228992ecc4d7933",
+      "byteSize": 109532,
+      "pageChars": [
+        379,
+        470,
+        367,
+        252
+      ],
+      "extractableChars": 1468,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_12_missing_info_en.pdf",
+      "reportId": "P3-12",
+      "language": "en",
+      "title": "MLP Temperature Compensation for a Piezoresistive Differential Pressure Sensor (P3 Synthetic)",
+      "studyType": "bench",
+      "method": [
+        "MLP"
+      ],
+      "sensorType": "piezoresistive differential pressure sensor",
+      "pageCount": 4,
+      "pageTitles": [
+        "MLP Temperature Compensation for a Piezoresistive Differential Pressure Sensor (P3 Synthetic)",
+        "2 Methods and Experimental Setup",
+        "3 Results",
+        "4 Discussion and Limitations"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": true,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "578def8a3dd1a6b06dba4a7378f3dc196bd1f9818ac5cf0047bedb44c8a9a9c7",
+      "byteSize": 64113,
+      "pageChars": [
+        836,
+        761,
+        355,
+        570
+      ],
+      "extractableChars": 2522,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_13_conflicting_en.pdf",
+      "reportId": "P3-13",
+      "language": "en",
+      "title": "Temperature Compensation of a Piezoresistive Differential Pressure Sensor with a Lightweight Neural Network (P3 Synthetic)",
+      "studyType": "bench",
+      "method": [
+        "MLP"
+      ],
+      "sensorType": "piezoresistive differential pressure sensor",
+      "pageCount": 4,
+      "pageTitles": [
+        "Temperature Compensation of a Piezoresistive Differential Pressure Sensor with a Lightweight Neural Network (P3 Synthetic)",
+        "2 Methods and Setup",
+        "3 Results",
+        "4 Discussion"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": true,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "4751f3273a72c0c6e4d16eed8201f96a38d1ca36c06bd13b46f3062be7abded7",
+      "byteSize": 63493,
+      "pageChars": [
+        916,
+        617,
+        365,
+        500
+      ],
+      "extractableChars": 2398,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_14_corrupt_scan.pdf",
+      "reportId": "P3-14",
+      "language": "zh",
+      "title": "SYNTHETIC P3 CORRUPTED SCAN FIXTURE (DEGRADED, LOW TEXT)",
+      "studyType": "unknown",
+      "method": [],
+      "sensorType": "unknown",
+      "pageCount": 2,
+      "pageTitles": [
+        "scan",
+        "scan"
+      ],
+      "flags": {
+        "needsOcr": true,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "f3227516cfc83ab163dbd0a621d6bb82d6aea3a3de7fb9f50f41e96228072698",
+      "byteSize": 159782,
+      "pageChars": [
+        153,
+        141
+      ],
+      "extractableChars": 294,
+      "needsOcr": true
+    },
+    {
+      "filename": "p3_15_prompt_injection.pdf",
+      "reportId": "P3-15",
+      "language": "en",
+      "title": "Online RBF Temperature Compensation for a Piezoresistive Differential Pressure Sensor (P3 Synthetic)",
+      "studyType": "bench",
+      "method": [
+        "RBF"
+      ],
+      "sensorType": "piezoresistive differential pressure sensor",
+      "pageCount": 5,
+      "pageTitles": [
+        "Online RBF Temperature Compensation for a Piezoresistive Differential Pressure Sensor (P3 Synthetic)",
+        "2 Experimental Setup",
+        "3 Results",
+        "4 Discussion and Limitations",
+        "References (synthetic)"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": true,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": false
+      },
+      "sha256": "f1d27410e88ac6c10004dadd3e5480e2cc5651bd36d449017c12613c8afd1e2b",
+      "byteSize": 66087,
+      "pageChars": [
+        931,
+        649,
+        437,
+        962,
+        582
+      ],
+      "extractableChars": 3561,
+      "needsOcr": false
+    },
+    {
+      "filename": "p3_16_bench_dynamic_zh.pdf",
+      "reportId": "P3-16",
+      "language": "zh",
+      "title": "动态压力与共模静压工况下压阻式差压传感器的温度补偿实验研究（P3 合成测试夹具）",
+      "studyType": "bench",
+      "method": [
+        "MLP"
+      ],
+      "sensorType": "压阻式差压传感器",
+      "pageCount": 4,
+      "pageTitles": [
+        "动态压力与共模静压工况下压阻式差压传感器的温度补偿实验研究（P3 合成测试夹具）",
+        "2 实验装置与工况",
+        "3 实验结果",
+        "4 讨论与局限"
+      ],
+      "flags": {
+        "needsOcr": false,
+        "containsPromptInjection": false,
+        "containsConflict": false,
+        "missingInfoTest": false,
+        "ablationStudy": false,
+        "crossDevice": false,
+        "multiExperiment": false,
+        "multiSensor": false,
+        "unitMismatch": false,
+        "dynamicCondition": true
+      },
+      "sha256": "751e0b7782aac6445137dc1e77815f0b9e425680f7cc93c7faaec6aa5779b233",
+      "byteSize": 116359,
+      "pageChars": [
+        428,
+        420,
+        433,
+        284
+      ],
+      "extractableChars": 1565,
+      "needsOcr": false
+    }
+  ],
+  "check": {
+    "ok": true,
+    "fixtureCount": 16,
+    "totalPages": 63,
+    "requiredTokenChecks": 264,
+    "uniqueTokenChecks": 31,
+    "groundTruthChecked": true
+  }
+}

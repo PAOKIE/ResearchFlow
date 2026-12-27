@@ -1,0 +1,31 @@
+.DS_Store
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+!.env.example
+outputs/
+analysis-results/
+workbench/.runtime/
+workbench/.data/
+.n8n-runtime/
+.n8n-data/
+.venv-p2/
+tests/.tmp/
+
+# P2.5 regenerates these synthetic PDFs on demand via ensure_fixtures().
+/evaluation/p25/fixtures/p25_*.pdf
+
+# Local planning notes, review records and presentation scripts
+/ResearchFlow-*.md
+/docs/*acceptance.md
+/docs/*demo.md
+/docs/*-contract.md
+/docs/n8n-live-verification.md
+
+# Generated evaluation runs
+/evaluation/reports/
+/evaluation/*/reports/*
+!/evaluation/p25/reports/manual_review_template.csv
+/evaluation/p3/predictions/latest.json

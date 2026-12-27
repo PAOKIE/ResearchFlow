@@ -1,0 +1,13 @@
+# ResearchFlow P2 / P2.5 / P3 isolated dependencies (install into .venv-p2)
+# Verified on macOS arm64 / Python 3.14.7
+pymupdf==2.3
+numpy==2.5.5
+fastembed==0.10.0
+pint==0.26.2
+openpyxl==3.1.5
+
+# Default local cross-lingual embedding model (cached in .venv-p2/models, ~252 MB ONNX):
+# sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 (384-dim)
+# Evaluated & superseded: BAAI/bge-small-zh-v1.5 (~91 MB, 512-dim; weaker zh<->en separation)
+# Optional local multilingual cross-encoder reranker (cached in .venv-p2/models, ~588 MB ONNX int8):
+# BAAI/bge-reranker-v2-m3-int8 (via fastembed.rerank.cross_encoder.TextCrossEncoder)

@@ -1,0 +1,458 @@
+{
+  "id": "rfP3CompareWf006",
+  "name": "ResearchFlow P3 - 多论文对比编排工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 鉴权、ID-only 与人工复核门禁\n- **入口**：`POST /webhook/researchflow-comparison`，`responseMode: responseNode`；鉴权/参数失败 401/400，成功返回精简对比摘要\n- **恒定时间鉴权**：`$env.RESEARCHFLOW_WEBHOOK_TOKEN` 与请求头 `x-researchflow-token`（大小写不敏感）做纯 JS 恒定时间逐字符 XOR 比对；工作流 JSON 绝不硬编码真实令牌、API Key 或真实项目/论文 ID\n- **后端地址**：优先 `$env.RESEARCHFLOW_BACKEND_URL || \"http://127.0.0.1:8765\"`，仅允许 `http://127.0.0.1:<port>` / `http://localhost:<port>` 回环地址（SSRF 白名单）\n- **ID-only 载荷**：请求与回写只传 `comparisonId` / `projectId` / `documentIds`、计数与固定错误码；不传 PDF 全文、提取正文、引文原文、矩阵全文或 API Key\n- **人工复核门禁**：提取记录 `verificationStatus` 默认 `pending`；本工作流只读取复核状态并输出 `PENDING_MANUAL_REVIEW` 警告，绝不自动改写人工已确认字段或 `verified` 状态",
+        "height": 290,
+        "width": 900,
+        "color": 5
+      },
+      "id": "a6000000-0000-4000-8000-000000000101",
+      "name": "说明：鉴权、ID 最小化与复核门禁",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 请求校验、上下文读取与不可比策略\n- **请求校验**：`comparisonId` / `projectId` 为 32 位小写 hex；`documentIds` 为非空、去重的 32 位小写 hex 数组；非法参数返回 400，不调用任何内部接口\n- **读取待比较论文与复核状态**：`GET {{ backendUrl }}/api/comparison/{{ comparisonId }}?projectId={{ projectId }}` 读取论文范围与提取复核状态；上下文暂不可用时以 `CONTEXT_UNAVAILABLE` / `REVIEW_STATUS_UNVERIFIED` 警告继续调用执行接口，由 Python 后端按项目隔离重新校验\n- **取消与空列表**：已取消直接返回 `status: cancelled`；无有效论文 ID 走异常分支回写 `COMPARISON_NOT_READY`\n- **不可比策略**：`comparable` / `partially_comparable` / `not_comparable` / `insufficient_information` 四态由 Python 判定；未满足满量程条件的 `%FS` / `%Reading` / `Pa` / `kPa` 不做直接换算与排名，n8n 仅透传计数与固定警告码",
+        "height": 250,
+        "width": 880,
+        "color": 4
+      },
+      "id": "a6000000-0000-4000-8000-000000000102",
+      "name": "说明：读取上下文与不可比策略",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 执行对比、异常分支与精简返回\n- **核心执行**：调用 `POST /api/comparison/{comparisonId}/execute`（请求体仅 `projectId` 与 `documentIds`）；由 Python 后端完成指标标准化、可比性判断、四类对比矩阵生成、三层研究空白分析并落库\n- **异常分支**：HTTP 固定 `retryOnFail: false`、`onError: continueRegularOutput`，网络失败/业务失败不伪装成功；失败与取消分支输出固定 `errorCode` 与 `warningCodes` 回写工作台\n- **不可比警告**：存在 `not_comparable` / `partially_comparable` / `insufficient_information` 或待复核记录时，仅增加固定警告码 `NON_COMPARABLE_PRESENT` / `PARTIALLY_COMPARABLE_PRESENT` / `INSUFFICIENT_INFORMATION_PRESENT` / `PENDING_MANUAL_REVIEW` 与 `warningsCount`，不返回矩阵原文\n- **精简响应**：仅输出 `comparisonId/projectId/status/errorCode`、四态计数、`matrixCount/gapCount/warningsCount/warningCodes` 等非敏感摘要，不含全文、提取明细或凭据",
+        "height": 270,
+        "width": 1040,
+        "color": 6
+      },
+      "id": "a6000000-0000-4000-8000-000000000103",
+      "name": "说明：执行对比、异常回写与精简返回",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1860,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "researchflow-comparison",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a6000000-0000-4000-8000-000000000001",
+      "webhookId": "a6000000-0000-4000-8000-000000000001",
+      "name": "Webhook 触发",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        360
+      ],
+      "notes": "接收本机 Python 工作台发起的 POST /webhook/researchflow-comparison；responseMode=responseNode，由下游 Respond 节点决定 401/400/502/200 状态码与精简 JSON 响应体。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst loopbackUrlRe = /^http:\\/\\/(127\\.0\\.0\\.1|localhost):[1-9]\\d{0,4}$/;\nconst DEFAULT_BACKEND_URL = 'http://127.0.0.1:8765';\nconst MAX_DOCUMENTS = 100;\n\nfunction deny(statusCode, errorCode, reason) {\n  return [{\n    json: {\n      allowed: false,\n      statusCode,\n      errorCode,\n      reason,\n      comparisonId: '',\n      projectId: '',\n      backendUrl: '',\n      documentIds: [],\n      documentCount: 0,\n    },\n  }];\n}\n\nfunction denyAuth(reason) {\n  return deny(401, 'UNAUTHORIZED', reason);\n}\n\nfunction denyRequest(reason) {\n  return deny(400, 'INVALID_REQUEST', reason);\n}\n\nfunction getHeaderCaseInsensitive(headers, targetName) {\n  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) {\n    return '';\n  }\n  const target = targetName.toLowerCase();\n  for (const key of Object.keys(headers)) {\n    if (key.toLowerCase() === target) {\n      const value = headers[key];\n      return typeof value === 'string' ? value : '';\n    }\n  }\n  return '';\n}\n\nfunction constantTimeEqual(a, b) {\n  if (typeof a !== 'string' || typeof b !== 'string') {\n    return false;\n  }\n  const maxLen = Math.max(a.length, b.length);\n  let diff = a.length ^ b.length;\n  for (let i = 0; i < maxLen; i += 1) {\n    const ca = i < a.length ? a.charCodeAt(i) : 0;\n    const cb = i < b.length ? b.charCodeAt(i) : 0;\n    diff |= ca ^ cb;\n  }\n  return diff === 0;\n}\n\nfunction isValidLoopbackUrl(value) {\n  if (typeof value !== 'string' || !loopbackUrlRe.test(value)) {\n    return false;\n  }\n  const port = Number(value.slice(value.lastIndexOf(':') + 1));\n  return Number.isInteger(port) && port >= 1 && port <= 65535;\n}\n\nlet expectedToken = '';\ntry {\n  if (typeof $env === 'object' && $env !== null) {\n    const rawToken = $env.RESEARCHFLOW_WEBHOOK_TOKEN;\n    expectedToken = typeof rawToken === 'string' ? rawToken : '';\n  }\n} catch (e) {\n  return denyAuth('env_access_blocked');\n}\n\nif (expectedToken.length === 0 || expectedToken.trim().length === 0) {\n  return denyAuth('missing_server_token');\n}\n\nconst firstItem = $input.first();\nconst incoming = firstItem && firstItem.json && typeof firstItem.json === 'object' && !Array.isArray(firstItem.json)\n  ? firstItem.json\n  : {};\nconst providedToken = getHeaderCaseInsensitive(incoming.headers, 'x-researchflow-token');\nif (providedToken.length === 0) {\n  return denyAuth('missing_request_token');\n}\nif (!constantTimeEqual(expectedToken, providedToken)) {\n  return denyAuth('invalid_token');\n}\n\nconst body = incoming.body && typeof incoming.body === 'object' && !Array.isArray(incoming.body)\n  ? incoming.body\n  : {};\n\nconst comparisonId = typeof body.comparisonId === 'string' ? body.comparisonId : '';\nif (!hex32Re.test(comparisonId)) {\n  return denyRequest('invalid_comparison_id');\n}\n\nconst projectId = typeof body.projectId === 'string' ? body.projectId : '';\nif (!hex32Re.test(projectId)) {\n  return denyRequest('invalid_project_id');\n}\n\nlet envBackendUrl = '';\ntry {\n  if (typeof $env === 'object' && $env !== null && typeof $env.RESEARCHFLOW_BACKEND_URL === 'string') {\n    envBackendUrl = $env.RESEARCHFLOW_BACKEND_URL.trim().replace(/\\/+$/, '');\n  }\n} catch (e) {\n  envBackendUrl = '';\n}\n\nlet backendUrl = '';\nif (isValidLoopbackUrl(envBackendUrl)) {\n  backendUrl = envBackendUrl;\n}\n\nconst hasWorkbenchUrl = body.workbenchUrl !== undefined && body.workbenchUrl !== null;\nconst hasBackendUrl = body.backendUrl !== undefined && body.backendUrl !== null;\nif (hasWorkbenchUrl || hasBackendUrl) {\n  const requestedRaw = hasWorkbenchUrl ? body.workbenchUrl : body.backendUrl;\n  if (typeof requestedRaw !== 'string' || !isValidLoopbackUrl(requestedRaw)) {\n    return denyRequest('invalid_workbench_url');\n  }\n  if (!backendUrl) {\n    backendUrl = requestedRaw;\n  }\n}\nif (!backendUrl) {\n  backendUrl = DEFAULT_BACKEND_URL;\n}\n\nconst rawDocumentIds = body.documentIds;\nif (!Array.isArray(rawDocumentIds) || rawDocumentIds.length === 0 || rawDocumentIds.length > MAX_DOCUMENTS) {\n  return denyRequest('invalid_document_ids');\n}\nconst documentIds = [];\nconst seen = {};\nfor (const rawId of rawDocumentIds) {\n  if (typeof rawId !== 'string' || !hex32Re.test(rawId)) {\n    return denyRequest('invalid_document_ids');\n  }\n  if (!seen[rawId]) {\n    seen[rawId] = true;\n    documentIds.push(rawId);\n  }\n}\nif (documentIds.length === 0) {\n  return denyRequest('invalid_document_ids');\n}\n\nreturn [{\n  json: {\n    allowed: true,\n    statusCode: 200,\n    errorCode: '',\n    reason: 'ok',\n    comparisonId,\n    projectId,\n    backendUrl,\n    documentIds,\n    documentCount: documentIds.length,\n  },\n}];"
+      },
+      "id": "a6000000-0000-4000-8000-000000000002",
+      "name": "鉴权与参数校验",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        360
+      ],
+      "notes": "从 $env.RESEARCHFLOW_WEBHOOK_TOKEN 读取令牌并与请求头 x-researchflow-token（大小写不敏感）做纯 JS 恒定时间逐字符 XOR 比对；校验 comparisonId/projectId 为 32 位小写 hex、documentIds 为非空去重 hex32 数组、workbenchUrl 仅为本机回环 http 地址；优先使用 $env.RESEARCHFLOW_BACKEND_URL，缺省回退 http://127.0.0.1:8765；输出严格白名单字段，丢弃请求中的全文、PDF、API Key 与未知字段。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a6000000-0000-4000-8000-000000000003",
+              "leftValue": "={{ $json.allowed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a6000000-0000-4000-8000-000000000003",
+      "name": "是否通过鉴权与校验",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        360
+      ],
+      "notes": "allowed === true 进入「读取对比上下文」；False 进入「返回鉴权或参数错误」，按 statusCode 返回 401 或 400 JSON 后终止，绝不调用任何内部接口。"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: false, errorCode: $json.errorCode, reason: $json.reason }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "id": "a6000000-0000-4000-8000-000000000004",
+      "name": "返回鉴权或参数错误",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        520,
+        640
+      ],
+      "notes": "鉴权失败返回 401（errorCode=UNAUTHORIZED），参数校验失败返回 400（errorCode=INVALID_REQUEST）；响应体仅包含 accepted/errorCode/reason，不回显令牌、请求正文或内部异常。"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.backendUrl + '/api/comparison/' + $json.comparisonId + '?projectId=' + $json.projectId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ResearchFlow-Token",
+              "value": "={{ $env.RESEARCHFLOW_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "a6000000-0000-4000-8000-000000000005",
+      "name": "读取对比上下文",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        360
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "读取本机 Python 后端 GET /api/comparison/{comparisonId}?projectId={projectId} 获取待比较论文范围与提取复核状态；retryOnFail: false、onError: continueRegularOutput、超时 30000ms；上下文暂不可用时由解析节点标注警告并继续由执行接口按项目隔离重新校验。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst warningCodeRe = /^[A-Z][A-Z0-9_]{1,63}$/;\nconst MAX_DOCUMENTS = 100;\nconst MAX_WARNINGS = 12;\nconst reviewedValues = new Set(['verified', 'reviewed', 'confirmed', 'approved', 'human_verified', 'done', '已复核']);\n\nfunction asObject(value) {\n  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};\n}\n\nfunction nonNegInt(value, fallback) {\n  const num = Number(value);\n  return Number.isInteger(num) && num >= 0 ? num : fallback;\n}\n\nfunction normalizeStatus(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const lowered = value.trim().toLowerCase();\n  if (lowered === 'canceled' || lowered === 'aborted') {\n    return 'cancelled';\n  }\n  if (lowered === 'done' || lowered === 'success') {\n    return 'completed';\n  }\n  if (lowered === 'error') {\n    return 'failed';\n  }\n  return lowered;\n}\n\nfunction pushId(value, out, seen) {\n  let candidate = '';\n  if (typeof value === 'string') {\n    candidate = value;\n  } else if (value && typeof value === 'object' && !Array.isArray(value)) {\n    if (typeof value.documentId === 'string') {\n      candidate = value.documentId;\n    } else if (typeof value.docId === 'string') {\n      candidate = value.docId;\n    } else if (typeof value.id === 'string') {\n      candidate = value.id;\n    }\n  }\n  if (hex32Re.test(candidate) && !seen[candidate] && out.length < MAX_DOCUMENTS) {\n    seen[candidate] = true;\n    out.push(candidate);\n  }\n}\n\nlet auth = {};\ntry {\n  auth = asObject($('鉴权与参数校验').first().json);\n} catch (e) {\n  auth = {};\n}\n\nconst comparisonId = typeof auth.comparisonId === 'string' && hex32Re.test(auth.comparisonId) ? auth.comparisonId : '';\nconst projectId = typeof auth.projectId === 'string' && hex32Re.test(auth.projectId) ? auth.projectId : '';\nconst backendUrl = typeof auth.backendUrl === 'string' && auth.backendUrl ? auth.backendUrl : 'http://127.0.0.1:8765';\nconst requestedIds = Array.isArray(auth.documentIds)\n  ? auth.documentIds.filter((id) => typeof id === 'string' && hex32Re.test(id)).slice(0, MAX_DOCUMENTS)\n  : [];\n\nconst firstInput = $input.first();\nconst raw = asObject(firstInput && firstInput.json);\nconst statusCode = Number(raw.statusCode);\nconst contextFailed = Boolean(raw.error)\n  || raw.ok === false\n  || (Number.isInteger(statusCode) && statusCode >= 400);\nconst contextAvailable = !contextFailed;\n\nlet documents = [];\nfor (const key of ['documents', 'papers', 'items', 'documentStatuses', 'documentsStatus']) {\n  if (Array.isArray(raw[key])) {\n    documents = raw[key];\n    break;\n  }\n}\n\nconst contextIds = [];\nconst seenContext = {};\nfor (const key of ['documentIds', 'documents', 'papers', 'items']) {\n  if (Array.isArray(raw[key])) {\n    for (const entry of raw[key]) {\n      pushId(entry, contextIds, seenContext);\n    }\n  }\n}\n\nlet reviewChecked = false;\nlet reviewedCount = 0;\nlet pendingReviewCount = 0;\nfor (const entry of documents) {\n  const obj = asObject(entry);\n  let marker;\n  if (obj.verificationStatus !== undefined) {\n    marker = obj.verificationStatus;\n  } else if (obj.reviewStatus !== undefined) {\n    marker = obj.reviewStatus;\n  } else if (obj.reviewState !== undefined) {\n    marker = obj.reviewState;\n  } else if (obj.verified !== undefined) {\n    marker = obj.verified;\n  } else if (obj.reviewed !== undefined) {\n    marker = obj.reviewed;\n  } else if (obj.confirmed !== undefined) {\n    marker = obj.confirmed;\n  } else {\n    continue;\n  }\n  reviewChecked = true;\n  if (marker === true) {\n    reviewedCount += 1;\n  } else if (marker === false) {\n    pendingReviewCount += 1;\n  } else if (typeof marker === 'string') {\n    const normalized = marker.trim().toLowerCase();\n    if (reviewedValues.has(normalized)) {\n      reviewedCount += 1;\n    } else {\n      pendingReviewCount += 1;\n    }\n  } else {\n    pendingReviewCount += 1;\n  }\n}\nif (!reviewChecked) {\n  const directPending = raw.pendingReviewCount !== undefined ? raw.pendingReviewCount : raw.unreviewedCount;\n  if (directPending !== undefined && Number.isInteger(Number(directPending)) && Number(directPending) >= 0) {\n    pendingReviewCount = Math.min(999, Number(directPending));\n    reviewChecked = true;\n  }\n}\n\nconst rawStatus = normalizeStatus(raw.status || raw.comparisonStatus || raw.state || '');\nconst canceled = raw.canceled === true\n  || raw.cancelled === true\n  || raw.cancelRequested === true\n  || rawStatus === 'cancelled';\n\nconst documentIds = requestedIds.length > 0 ? requestedIds : contextIds;\nconst warningCodes = [];\nfunction addWarning(code) {\n  if (typeof code === 'string' && warningCodeRe.test(code) && warningCodes.indexOf(code) < 0 && warningCodes.length < MAX_WARNINGS) {\n    warningCodes.push(code);\n  }\n}\n\nif (contextAvailable && !reviewChecked) {\n  addWarning('REVIEW_STATUS_UNVERIFIED');\n}\nif (!contextAvailable) {\n  addWarning('CONTEXT_UNAVAILABLE');\n  addWarning('REVIEW_STATUS_UNVERIFIED');\n}\nif (canceled) {\n  addWarning('COMPARISON_CANCELLED');\n}\nif (pendingReviewCount > 0) {\n  addWarning('PENDING_MANUAL_REVIEW');\n}\nif (contextAvailable && contextIds.length > 0) {\n  const contextSet = {};\n  for (const id of contextIds) {\n    contextSet[id] = true;\n  }\n  for (const id of documentIds) {\n    if (!contextSet[id]) {\n      addWarning('DOCUMENT_SCOPE_MISMATCH');\n      break;\n    }\n  }\n}\nif (documentIds.length === 0) {\n  addWarning('NO_DOCUMENTS');\n}\n\nconst readyToExecute = !canceled && documentIds.length > 0;\nlet reason = 'ok';\nif (canceled) {\n  reason = 'comparison_cancelled';\n} else if (documentIds.length === 0) {\n  reason = 'no_documents';\n}\n\nreturn [{\n  json: {\n    comparisonId,\n    projectId,\n    backendUrl,\n    documentIds,\n    documentCount: documentIds.length,\n    canceled,\n    contextAvailable,\n    reviewChecked,\n    reviewedCount,\n    pendingReviewCount,\n    comparisonStatus: rawStatus || 'unknown',\n    warningCodes,\n    warningsCount: warningCodes.length,\n    readyToExecute,\n    reason,\n  },\n}];"
+      },
+      "id": "a6000000-0000-4000-8000-000000000006",
+      "name": "解析待比较论文与复核状态",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        360
+      ],
+      "notes": "解析对比上下文响应并做复核状态检查：只抽取文档 ID 列表、已复核/待复核计数、取消标记与规范化警告码（CONTEXT_UNAVAILABLE/REVIEW_STATUS_UNVERIFIED/PENDING_MANUAL_REVIEW/DOCUMENT_SCOPE_MISMATCH/COMPARISON_CANCELLED/NO_DOCUMENTS）；严格白名单输出，丢弃论文标题、提取正文、引文原文与未知字段。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a6000000-0000-4000-8000-000000000007",
+              "leftValue": "={{ $json.readyToExecute }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a6000000-0000-4000-8000-000000000007",
+      "name": "是否可执行对比",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        360
+      ],
+      "notes": "readyToExecute === true（未取消且存在有效论文 ID）进入「调用对比执行接口」；False 进入「处理对比异常与失败回写」，返回取消或 COMPARISON_NOT_READY 失败摘要，不调用 execute。"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.backendUrl + '/api/comparison/' + $json.comparisonId + '/execute' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ResearchFlow-Token",
+              "value": "={{ $env.RESEARCHFLOW_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 180000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ projectId: $json.projectId, documentIds: $json.documentIds }) }}"
+      },
+      "id": "a6000000-0000-4000-8000-000000000008",
+      "name": "调用对比执行接口",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        360
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "调用本机 POST /api/comparison/{comparisonId}/execute，请求体仅含 projectId 与 documentIds（ID-only）。由 Python 后端执行指标标准化、可比性判断（comparable/partially_comparable/not_comparable/insufficient_information）、四类对比矩阵生成、三层研究空白分析并落库；HTTP 固定 retryOnFail: false、onError: continueRegularOutput、超时 180000ms。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst errorCodeRe = /^[A-Z0-9_]{1,64}$/;\nconst warningCodeRe = /^[A-Z][A-Z0-9_]{1,63}$/;\nconst MAX_WARNINGS = 12;\n\nfunction asObject(value) {\n  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};\n}\n\nfunction nonNegInt(value, fallback) {\n  const num = Number(value);\n  return Number.isInteger(num) && num >= 0 ? num : fallback;\n}\n\nfunction toCount(value) {\n  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) {\n    return Math.min(value, 9999);\n  }\n  if (typeof value === 'string' && /^\\d{1,4}$/.test(value.trim())) {\n    return Math.min(Number(value.trim()), 9999);\n  }\n  return null;\n}\n\nfunction firstCount(container, keys) {\n  for (const key of keys) {\n    if (container[key] !== undefined) {\n      const value = toCount(container[key]);\n      if (value !== null) {\n        return value;\n      }\n    }\n  }\n  return null;\n}\n\nfunction sanitizeErrorCode(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const candidate = value.trim().toUpperCase();\n  return errorCodeRe.test(candidate) ? candidate : '';\n}\n\nfunction normalizeStatus(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const lowered = value.trim().toLowerCase();\n  if (lowered === 'canceled' || lowered === 'aborted') {\n    return 'cancelled';\n  }\n  if (lowered === 'done' || lowered === 'success') {\n    return 'completed';\n  }\n  if (lowered === 'error') {\n    return 'failed';\n  }\n  return lowered;\n}\n\nfunction countDeep(value, depth) {\n  if (depth > 2) {\n    return 0;\n  }\n  if (Array.isArray(value)) {\n    return Math.min(value.length, 999);\n  }\n  if (value && typeof value === 'object') {\n    let total = 0;\n    for (const key of Object.keys(value)) {\n      total += countDeep(value[key], depth + 1);\n    }\n    return Math.min(total, 999);\n  }\n  return 0;\n}\n\nfunction countKeys(value) {\n  if (Array.isArray(value)) {\n    return Math.min(value.length, 999);\n  }\n  if (value && typeof value === 'object') {\n    return Math.min(Object.keys(value).length, 999);\n  }\n  return null;\n}\n\nlet context = {};\ntry {\n  context = asObject($('解析待比较论文与复核状态').first().json);\n} catch (e) {\n  context = {};\n}\n\nconst firstInput = $input.first();\nconst raw = asObject(firstInput && firstInput.json);\nconst comparisonId = typeof context.comparisonId === 'string' && hex32Re.test(context.comparisonId)\n  ? context.comparisonId\n  : (typeof raw.comparisonId === 'string' && hex32Re.test(raw.comparisonId) ? raw.comparisonId : '');\nconst projectId = typeof context.projectId === 'string' && hex32Re.test(context.projectId)\n  ? context.projectId\n  : (typeof raw.projectId === 'string' && hex32Re.test(raw.projectId) ? raw.projectId : '');\nconst documentIds = Array.isArray(context.documentIds) ? context.documentIds.filter((id) => typeof id === 'string' && hex32Re.test(id)) : [];\nconst documentCount = nonNegInt(context.documentCount, documentIds.length);\nconst pendingReviewCount = nonNegInt(context.pendingReviewCount, 0);\n\nconst httpCode = Number(raw.statusCode);\nconst rawStatus = normalizeStatus(raw.status || raw.runStatus || raw.state || '');\nconst rawErrorCode = sanitizeErrorCode(raw.errorCode)\n  || (raw.error ? sanitizeErrorCode(raw.code) : '');\nconst executeFailed = Boolean(raw.error)\n  || Boolean(rawErrorCode)\n  || raw.ok === false\n  || raw.success === false\n  || (Number.isInteger(httpCode) && httpCode >= 400)\n  || rawStatus === 'failed'\n  || rawStatus === 'error';\n\nconst warningCodes = [];\nfunction toWarningCode(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const trimmed = value.trim();\n  if (!/^[A-Za-z][A-Za-z0-9_-]{1,63}$/.test(trimmed)) {\n    return '';\n  }\n  const candidate = trimmed.toUpperCase().replace(/[^A-Z0-9_]/g, '_');\n  return warningCodeRe.test(candidate) ? candidate : '';\n}\n\nfunction addWarning(value) {\n  const candidate = toWarningCode(value);\n  if (candidate && warningCodes.indexOf(candidate) < 0 && warningCodes.length < MAX_WARNINGS) {\n    warningCodes.push(candidate);\n  }\n}\n\nif (Array.isArray(context.warningCodes)) {\n  for (const code of context.warningCodes) {\n    addWarning(code);\n  }\n}\nif (Array.isArray(raw.warningCodes)) {\n  for (const code of raw.warningCodes) {\n    addWarning(code);\n  }\n}\nif (Array.isArray(raw.warnings)) {\n  for (const item of raw.warnings) {\n    if (typeof item === 'string') {\n      addWarning(item);\n    } else if (item && typeof item === 'object') {\n      addWarning(item.warningCode || item.code || item.type || item.errorCode || '');\n    }\n  }\n}\nif (pendingReviewCount > 0) {\n  addWarning('PENDING_MANUAL_REVIEW');\n}\n\nconst countContainers = [\n  raw,\n  asObject(raw.comparability),\n  asObject(raw.comparabilityCounts),\n  asObject(raw.comparabilitySummary),\n  asObject(raw.summary),\n  asObject(raw.comparison),\n  asObject(raw.result),\n];\nlet comparableCount = 0;\nlet partiallyComparableCount = 0;\nlet notComparableCount = 0;\nlet insufficientInformationCount = 0;\nfor (const container of countContainers) {\n  const c = firstCount(container, ['comparableCount', 'comparableDocs', 'comparable_count', 'comparable']);\n  const p = firstCount(container, ['partiallyComparableCount', 'partially_comparable_count', 'partiallyComparable', 'partially_comparable']);\n  const n = firstCount(container, ['notComparableCount', 'not_comparable_count', 'notComparable', 'not_comparable']);\n  const i = firstCount(container, ['insufficientInformationCount', 'insufficient_information_count', 'insufficientInformation', 'insufficient_information']);\n  if (c !== null || p !== null || n !== null || i !== null) {\n    comparableCount = c === null ? 0 : c;\n    partiallyComparableCount = p === null ? 0 : p;\n    notComparableCount = n === null ? 0 : n;\n    insufficientInformationCount = i === null ? 0 : i;\n    break;\n  }\n}\n\nlet derivedFromDocuments = false;\nfor (const key of ['documents', 'papers', 'items', 'results', 'comparisonDocuments']) {\n  if (!Array.isArray(raw[key])) {\n    continue;\n  }\n  const counts = { comparable: 0, partial: 0, not: 0, insufficient: 0 };\n  let counted = 0;\n  for (const entry of raw[key]) {\n    const obj = asObject(entry);\n    const marker = obj.comparability || obj.comparabilityStatus || obj.comparability_state || obj.comparabilityLevel || '';\n    if (typeof marker !== 'string') {\n      continue;\n    }\n    const lowered = marker.trim().toLowerCase();\n    if (lowered === 'comparable') {\n      counts.comparable += 1;\n      counted += 1;\n    } else if (lowered === 'partially_comparable' || lowered === 'partially-comparable' || lowered === 'partial_comparable') {\n      counts.partial += 1;\n      counted += 1;\n    } else if (lowered === 'not_comparable' || lowered === 'not-comparable') {\n      counts.not += 1;\n      counted += 1;\n    } else if (lowered === 'insufficient_information' || lowered === 'insufficient-information') {\n      counts.insufficient += 1;\n      counted += 1;\n    }\n  }\n  if (counted > 0) {\n    comparableCount = counts.comparable;\n    partiallyComparableCount = counts.partial;\n    notComparableCount = counts.not;\n    insufficientInformationCount = counts.insufficient;\n    derivedFromDocuments = true;\n    break;\n  }\n}\n\nconst overallComparabilityRaw = typeof raw.comparability === 'string'\n  ? raw.comparability\n  : (typeof raw.comparabilityStatus === 'string' ? raw.comparabilityStatus : '');\nconst overallComparability = overallComparabilityRaw.trim().toLowerCase();\n\nif (rawStatus === 'not_comparable') {\n  addWarning('NON_COMPARABLE_PRESENT');\n} else if (rawStatus === 'partially_comparable') {\n  addWarning('PARTIALLY_COMPARABLE_PRESENT');\n} else if (rawStatus === 'insufficient_information') {\n  addWarning('INSUFFICIENT_INFORMATION_PRESENT');\n}\nif (notComparableCount > 0 || overallComparability === 'not_comparable') {\n  addWarning('NON_COMPARABLE_PRESENT');\n}\nif (partiallyComparableCount > 0 || overallComparability === 'partially_comparable') {\n  addWarning('PARTIALLY_COMPARABLE_PRESENT');\n}\nif (insufficientInformationCount > 0 || overallComparability === 'insufficient_information') {\n  addWarning('INSUFFICIENT_INFORMATION_PRESENT');\n}\n\nlet matrixCount = toCount(raw.matrixCount);\nif (matrixCount === null) {\n  matrixCount = toCount(raw.matricesCount);\n}\nif (matrixCount === null) {\n  for (const key of ['comparisonMatrices', 'matrices', 'fourMatrices', 'matrixResults']) {\n    const count = countKeys(raw[key]);\n    if (count !== null) {\n      matrixCount = count;\n      break;\n    }\n  }\n}\nif (matrixCount === null) {\n  matrixCount = 0;\n}\n\nlet gapCount = toCount(raw.gapCount);\nif (gapCount === null) {\n  gapCount = toCount(raw.researchGapCount);\n}\nif (gapCount === null) {\n  gapCount = toCount(raw.threeLevelGapCount);\n}\nif (gapCount === null) {\n  for (const key of ['researchGaps', 'gaps', 'gapAnalysis', 'threeLevelGaps', 'gapsAnalysis']) {\n    if (raw[key] !== undefined) {\n      gapCount = countDeep(raw[key], 0);\n      break;\n    }\n  }\n}\nif (gapCount === null) {\n  gapCount = 0;\n}\n\nlet rawWarningsCount = nonNegInt(raw.warningsCount, nonNegInt(raw.warningCount, 0));\nconst warningsCount = Math.max(rawWarningsCount, warningCodes.length);\n\nlet status = 'completed';\nif (executeFailed) {\n  status = 'failed';\n} else if (rawStatus === 'cancelled') {\n  status = 'cancelled';\n} else if (rawStatus === 'partial') {\n  status = 'partial';\n} else {\n  status = 'completed';\n}\nconst errorCode = executeFailed ? (rawErrorCode || 'COMPARISON_EXECUTE_FAILED') : '';\nconst httpStatus = executeFailed ? 502 : 200;\n\nreturn [{\n  json: {\n    comparisonId,\n    projectId,\n    status,\n    errorCode,\n    documentCount,\n    comparableCount,\n    partiallyComparableCount,\n    notComparableCount,\n    insufficientInformationCount,\n    pendingReviewCount,\n    matrixCount,\n    gapCount,\n    warningsCount,\n    warningCodes,\n    httpStatus,\n  },\n}];"
+      },
+      "id": "a6000000-0000-4000-8000-000000000009",
+      "name": "解析对比执行结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        360
+      ],
+      "notes": "归一化对比执行响应：抽取非敏感四态计数、matrixCount、gapCount、固定 errorCode 与警告码；剔除不可比/部分可比/信息不足/待复核警告；失败响应返回 status=failed 与 502，绝不回显矩阵原文、提取正文、错误原文、API Key 或令牌。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst warningCodeRe = /^[A-Z][A-Z0-9_]{1,63}$/;\nconst MAX_WARNINGS = 12;\n\nfunction asObject(value) {\n  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};\n}\n\nfunction nonNegInt(value, fallback) {\n  const num = Number(value);\n  return Number.isInteger(num) && num >= 0 ? num : fallback;\n}\n\nfunction sanitizeWarningCodes(value) {\n  const out = [];\n  if (!Array.isArray(value)) {\n    return out;\n  }\n  for (const item of value) {\n    if (typeof item !== 'string') {\n      continue;\n    }\n    const trimmed = item.trim();\n    if (!/^[A-Za-z][A-Za-z0-9_-]{1,63}$/.test(trimmed)) {\n      continue;\n    }\n    const candidate = trimmed.toUpperCase().replace(/[^A-Z0-9_]/g, '_');\n    if (warningCodeRe.test(candidate) && out.indexOf(candidate) < 0 && out.length < MAX_WARNINGS) {\n      out.push(candidate);\n    }\n  }\n  return out;\n}\n\nconst row = asObject($input.first() && $input.first().json);\nconst comparisonId = typeof row.comparisonId === 'string' && hex32Re.test(row.comparisonId) ? row.comparisonId : '';\nconst projectId = typeof row.projectId === 'string' && hex32Re.test(row.projectId) ? row.projectId : '';\nconst canceled = row.canceled === true;\nconst warningCodes = sanitizeWarningCodes(row.warningCodes);\nif (!canceled && warningCodes.indexOf('COMPARISON_NOT_READY') < 0 && warningCodes.length < MAX_WARNINGS) {\n  warningCodes.push('COMPARISON_NOT_READY');\n}\n\nreturn [{\n  json: {\n    comparisonId,\n    projectId,\n    status: canceled ? 'cancelled' : 'failed',\n    errorCode: canceled ? '' : 'COMPARISON_NOT_READY',\n    documentCount: nonNegInt(row.documentCount, 0),\n    comparableCount: 0,\n    partiallyComparableCount: 0,\n    notComparableCount: 0,\n    insufficientInformationCount: 0,\n    pendingReviewCount: nonNegInt(row.pendingReviewCount, 0),\n    matrixCount: 0,\n    gapCount: 0,\n    warningsCount: Math.max(warningCodes.length, nonNegInt(row.warningsCount, 0)),\n    warningCodes,\n    httpStatus: canceled ? 200 : 400,\n  },\n}];"
+      },
+      "id": "a6000000-0000-4000-8000-000000000010",
+      "name": "处理对比异常与失败回写",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        640
+      ],
+      "notes": "处理不可执行分支（取消或无有效论文）：取消返回 status=cancelled（200）；其余回写 COMPARISON_NOT_READY 失败摘要（400）。只构造固定错误码、计数与 warningCodes，不回显原始异常或全文。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst errorCodeRe = /^[A-Z0-9_]{1,64}$/;\nconst warningCodeRe = /^[A-Z][A-Z0-9_]{1,63}$/;\nconst MAX_WARNINGS = 12;\nconst statuses = ['completed', 'partial', 'failed', 'cancelled'];\n\nfunction asObject(value) {\n  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};\n}\n\nfunction nonNegInt(value, fallback) {\n  const num = Number(value);\n  return Number.isInteger(num) && num >= 0 ? num : fallback;\n}\n\nfunction sanitizeErrorCode(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const candidate = value.trim().toUpperCase();\n  return errorCodeRe.test(candidate) ? candidate : '';\n}\n\nfunction sanitizeWarningCodes(value) {\n  const out = [];\n  if (!Array.isArray(value)) {\n    return out;\n  }\n  for (const item of value) {\n    if (typeof item !== 'string') {\n      continue;\n    }\n    const trimmed = item.trim();\n    if (!/^[A-Za-z][A-Za-z0-9_-]{1,63}$/.test(trimmed)) {\n      continue;\n    }\n    const candidate = trimmed.toUpperCase().replace(/[^A-Z0-9_]/g, '_');\n    if (warningCodeRe.test(candidate) && out.indexOf(candidate) < 0 && out.length < MAX_WARNINGS) {\n      out.push(candidate);\n    }\n  }\n  return out;\n}\n\nconst row = asObject($input.first() && $input.first().json);\nconst comparisonId = typeof row.comparisonId === 'string' && hex32Re.test(row.comparisonId) ? row.comparisonId : '';\nconst projectId = typeof row.projectId === 'string' && hex32Re.test(row.projectId) ? row.projectId : '';\nconst status = typeof row.status === 'string' && statuses.indexOf(row.status) >= 0 ? row.status : 'failed';\nconst warningCodes = sanitizeWarningCodes(row.warningCodes);\nconst warningsCount = Math.max(nonNegInt(row.warningsCount, 0), warningCodes.length);\nconst rawHttpStatus = Number(row.httpStatus);\nconst httpStatus = [200, 400, 409, 502].indexOf(rawHttpStatus) >= 0 ? rawHttpStatus : 502;\n\nreturn [{\n  json: {\n    httpStatus,\n    response: {\n      comparisonId,\n      projectId,\n      status,\n      errorCode: sanitizeErrorCode(row.errorCode),\n      documentCount: nonNegInt(row.documentCount, 0),\n      comparableCount: nonNegInt(row.comparableCount, 0),\n      partiallyComparableCount: nonNegInt(row.partiallyComparableCount, 0),\n      notComparableCount: nonNegInt(row.notComparableCount, 0),\n      insufficientInformationCount: nonNegInt(row.insufficientInformationCount, 0),\n      pendingReviewCount: nonNegInt(row.pendingReviewCount, 0),\n      matrixCount: nonNegInt(row.matrixCount, 0),\n      gapCount: nonNegInt(row.gapCount, 0),\n      warningsCount,\n      warningCodes,\n    },\n  },\n}];"
+      },
+      "id": "a6000000-0000-4000-8000-000000000011",
+      "name": "汇总对比精简响应",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        360
+      ],
+      "notes": "对成功路径与异常分支做最终白名单汇总：只输出 comparisonId/projectId/status/errorCode、四态计数、pendingReviewCount、matrixCount、gapCount、warningsCount 与 warningCodes；剥离矩阵全文、提取明细、原文引文、API Key 与任何未知字段。"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.httpStatus }}"
+        }
+      },
+      "id": "a6000000-0000-4000-8000-000000000012",
+      "name": "返回对比精简响应",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2340,
+        360
+      ],
+      "notes": "按 httpStatus 返回精简对比 JSON 响应（200 正常/部分成功/取消，400 不可执行，502 执行失败）；仅包含非敏感 ID、状态、固定错误码、计数与警告码，不含矩阵或原文全文。"
+    }
+  ],
+  "connections": {
+    "Webhook 触发": {
+      "main": [
+        [
+          {
+            "node": "鉴权与参数校验",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "鉴权与参数校验": {
+      "main": [
+        [
+          {
+            "node": "是否通过鉴权与校验",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是否通过鉴权与校验": {
+      "main": [
+        [
+          {
+            "node": "读取对比上下文",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "返回鉴权或参数错误",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "读取对比上下文": {
+      "main": [
+        [
+          {
+            "node": "解析待比较论文与复核状态",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "解析待比较论文与复核状态": {
+      "main": [
+        [
+          {
+            "node": "是否可执行对比",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是否可执行对比": {
+      "main": [
+        [
+          {
+            "node": "调用对比执行接口",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "处理对比异常与失败回写",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调用对比执行接口": {
+      "main": [
+        [
+          {
+            "node": "解析对比执行结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "解析对比执行结果": {
+      "main": [
+        [
+          {
+            "node": "汇总对比精简响应",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "处理对比异常与失败回写": {
+      "main": [
+        [
+          {
+            "node": "汇总对比精简响应",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "汇总对比精简响应": {
+      "main": [
+        [
+          {
+            "node": "返回对比精简响应",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "返回对比精简响应": {
+      "main": [
+        []
+      ]
+    },
+    "返回鉴权或参数错误": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000007",
+  "meta": {
+    "instanceId": "researchflow-local-template"
+  },
+  "tags": [],
+  "pinData": {}
+}

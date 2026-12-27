@@ -1,0 +1,1076 @@
+{
+  "datasetId": "p25_synthetic_queries_v1_holdout",
+  "labelSource": "synthetic_fixture_ground_truth",
+  "warning": "合成夹具小样本评测集：所有文档、数值与标准答案均为人工编写的合成测试数据，不代表真实论文、临床或工程结论；仅用于验证检索/RAG 评测流程与接口。",
+  "totalQueries": 60,
+  "categoryCounts": {
+    "zh_factual": 10,
+    "en_factual": 10,
+    "cross_lingual": 10,
+    "numeric_unit": 10,
+    "multi_doc_comparison": 8,
+    "unanswerable": 6,
+    "distractor_contradiction": 6
+  },
+  "fixtures": [
+    "p25_a_mlp_thermal.pdf",
+    "p25_b_online_rls.pdf",
+    "p25_c_svr_simulation.pdf",
+    "p25_d_piezo_calibration.pdf",
+    "p25_e_lstm_compensation.pdf",
+    "p25_f_thermal_review.pdf",
+    "p25_g_distractor_catalog.pdf",
+    "p25_h_adversarial_injection.pdf"
+  ],
+  "split": "holdout",
+  "splitCount": 30,
+  "queries": [
+    {
+      "id": "P25H-zh-01",
+      "split": "holdout",
+      "category": "zh_factual",
+      "query": "LSTM 温度补偿研究使用了什么微控制器，整机功耗是多少？",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_e_lstm_compensation.pdf"
+      ],
+      "expectedReportIds": [
+        "R2505"
+      ],
+      "expectedPages": [
+        2
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_e_lstm_compensation.pdf",
+          "reportId": "R2505",
+          "page": 2
+        }
+      ],
+      "mustContainNumeric": [
+        "12 mW"
+      ],
+      "mustContainUnits": [
+        "mW"
+      ],
+      "mustContainKeywords": [
+        "STM32",
+        "LSTM",
+        "微控制器"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-zh-02",
+      "split": "holdout",
+      "category": "zh_factual",
+      "query": "p25_f_thermal_review.pdf 第 3 章讨论了哪些温度漂移机理？",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_f_thermal_review.pdf"
+      ],
+      "expectedReportIds": [
+        "R2506"
+      ],
+      "expectedPages": [
+        3
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_f_thermal_review.pdf",
+          "reportId": "R2506",
+          "page": 3
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "零点漂移",
+        "灵敏度漂移"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-zh-03",
+      "split": "holdout",
+      "category": "zh_factual",
+      "query": "综述 p25_f_thermal_review.pdf 如何评价离线标定与在线自适应校准两条路线？",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_f_thermal_review.pdf"
+      ],
+      "expectedReportIds": [
+        "R2506"
+      ],
+      "expectedPages": [
+        6
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_f_thermal_review.pdf",
+          "reportId": "R2506",
+          "page": 6
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "离线标定",
+        "在线自适应",
+        "分歧"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-zh-04",
+      "split": "holdout",
+      "category": "zh_factual",
+      "query": "p25_e_lstm_compensation.pdf 提出了哪些尚未验证的环境或实验？",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_e_lstm_compensation.pdf"
+      ],
+      "expectedReportIds": [
+        "R2505"
+      ],
+      "expectedPages": [
+        5
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_e_lstm_compensation.pdf",
+          "reportId": "R2505",
+          "page": 5
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "强振动",
+        "长期老化漂移",
+        "跨批次迁移"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-zh-05",
+      "split": "holdout",
+      "category": "zh_factual",
+      "query": "综述文档 p25_f_thermal_review.pdf 第 4 章为何认为 %FS 与 kPa 误差不能直接比较？",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_f_thermal_review.pdf"
+      ],
+      "expectedReportIds": [
+        "R2506"
+      ],
+      "expectedPages": [
+        4
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_f_thermal_review.pdf",
+          "reportId": "R2506",
+          "page": 4
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [
+        "%FS",
+        "kPa"
+      ],
+      "mustContainKeywords": [
+        "量程",
+        "不可直接比较"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-en-01",
+      "split": "holdout",
+      "category": "en_factual",
+      "query": "By what percentage did online drift tracking reduce residual zero drift in p25_b_online_rls.pdf?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_b_online_rls.pdf"
+      ],
+      "expectedReportIds": [
+        "R2502"
+      ],
+      "expectedPages": [
+        3
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_b_online_rls.pdf",
+          "reportId": "R2502",
+          "page": 3
+        }
+      ],
+      "mustContainNumeric": [
+        "62.4%"
+      ],
+      "mustContainUnits": [
+        "%"
+      ],
+      "mustContainKeywords": [
+        "residual zero drift",
+        "online drift tracking"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-en-02",
+      "split": "holdout",
+      "category": "en_factual",
+      "query": "What average update energy per calibration step is reported for the lightweight RBF online calibration?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_b_online_rls.pdf"
+      ],
+      "expectedReportIds": [
+        "R2502"
+      ],
+      "expectedPages": [
+        3
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_b_online_rls.pdf",
+          "reportId": "R2502",
+          "page": 3
+        }
+      ],
+      "mustContainNumeric": [
+        "2.4 μJ"
+      ],
+      "mustContainUnits": [
+        "μJ"
+      ],
+      "mustContainKeywords": [
+        "update energy",
+        "lightweight RBF"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-en-03",
+      "split": "holdout",
+      "category": "en_factual",
+      "query": "What repeatability standard deviation and residual RMSE are reported in the piezoresistive calibration study?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_d_piezo_calibration.pdf"
+      ],
+      "expectedReportIds": [
+        "R2504"
+      ],
+      "expectedPages": [
+        3
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_d_piezo_calibration.pdf",
+          "reportId": "R2504",
+          "page": 3
+        }
+      ],
+      "mustContainNumeric": [
+        "0.9 Pa",
+        "12.4 Pa"
+      ],
+      "mustContainUnits": [
+        "Pa"
+      ],
+      "mustContainKeywords": [
+        "repeatability",
+        "residual RMSE"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-en-04",
+      "split": "holdout",
+      "category": "en_factual",
+      "query": "Which paper states that its sensor was not tested under strong vibration or corrosive media?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_b_online_rls.pdf"
+      ],
+      "expectedReportIds": [
+        "R2502"
+      ],
+      "expectedPages": [
+        4
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_b_online_rls.pdf",
+          "reportId": "R2502",
+          "page": 4
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "strong vibration",
+        "corrosive media"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-en-05",
+      "split": "holdout",
+      "category": "en_factual",
+      "query": "What temperature range is covered by the calibration limitations in p25_d_piezo_calibration.pdf?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_d_piezo_calibration.pdf"
+      ],
+      "expectedReportIds": [
+        "R2504"
+      ],
+      "expectedPages": [
+        4
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_d_piezo_calibration.pdf",
+          "reportId": "R2504",
+          "page": 4
+        }
+      ],
+      "mustContainNumeric": [
+        "15 °C",
+        "35 °C"
+      ],
+      "mustContainUnits": [
+        "°C"
+      ],
+      "mustContainKeywords": [
+        "Limitations",
+        "calibration"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-xl-01",
+      "split": "holdout",
+      "category": "cross_lingual",
+      "query": "哪篇英文论文报告了在线自适应校准的 MAE = 0.09 kPa 与 R² = 0.996？",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_b_online_rls.pdf"
+      ],
+      "expectedReportIds": [
+        "R2502"
+      ],
+      "expectedPages": [
+        2
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_b_online_rls.pdf",
+          "reportId": "R2502",
+          "page": 2
+        }
+      ],
+      "mustContainNumeric": [
+        "MAE = 0.09 kPa",
+        "R² = 0.996"
+      ],
+      "mustContainUnits": [
+        "kPa"
+      ],
+      "mustContainKeywords": [
+        "online adaptive calibration"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth",
+      "languageDirection": "zh->en"
+    },
+    {
+      "id": "P25H-xl-02",
+      "split": "holdout",
+      "category": "cross_lingual",
+      "query": "哪篇英文文献指出其在线自适应校准方法尚未在强振动与腐蚀性介质环境中测试？",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_b_online_rls.pdf"
+      ],
+      "expectedReportIds": [
+        "R2502"
+      ],
+      "expectedPages": [
+        4
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_b_online_rls.pdf",
+          "reportId": "R2502",
+          "page": 4
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "strong vibration",
+        "corrosive media"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth",
+      "languageDirection": "zh->en"
+    },
+    {
+      "id": "P25H-xl-03",
+      "split": "holdout",
+      "category": "cross_lingual",
+      "query": "Which Chinese study applies SVR temperature compensation to capacitive pressure sensors using only finite element simulation data?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_c_svr_simulation.pdf"
+      ],
+      "expectedReportIds": [
+        "R2503"
+      ],
+      "expectedPages": [
+        1
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_c_svr_simulation.pdf",
+          "reportId": "R2503",
+          "page": 1
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "电容式压力传感器",
+        "SVR",
+        "有限元仿真"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth",
+      "languageDirection": "en->zh"
+    },
+    {
+      "id": "P25H-xl-04",
+      "split": "holdout",
+      "category": "cross_lingual",
+      "query": "Which Chinese paper uses a 3-layer MLP with 16 hidden neurons for temperature compensation?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_a_mlp_thermal.pdf"
+      ],
+      "expectedReportIds": [
+        "R2501"
+      ],
+      "expectedPages": [
+        2
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_a_mlp_thermal.pdf",
+          "reportId": "R2501",
+          "page": 2
+        }
+      ],
+      "mustContainNumeric": [
+        "3 层",
+        "16 个神经元"
+      ],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "MLP",
+        "温度补偿"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth",
+      "languageDirection": "en->zh"
+    },
+    {
+      "id": "P25H-xl-05",
+      "split": "holdout",
+      "category": "cross_lingual",
+      "query": "Which Chinese paper proposes an LSTM temperature compensation method with a 0.5–2.5 V analog output and 12 mW power consumption?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_e_lstm_compensation.pdf"
+      ],
+      "expectedReportIds": [
+        "R2505"
+      ],
+      "expectedPages": [
+        1,
+        2
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_e_lstm_compensation.pdf",
+          "reportId": "R2505",
+          "page": 1
+        },
+        {
+          "doc": "p25_e_lstm_compensation.pdf",
+          "reportId": "R2505",
+          "page": 2
+        }
+      ],
+      "mustContainNumeric": [
+        "0.5–2.5 V",
+        "12 mW"
+      ],
+      "mustContainUnits": [
+        "V",
+        "mW"
+      ],
+      "mustContainKeywords": [
+        "LSTM",
+        "模拟输出"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth",
+      "languageDirection": "en->zh"
+    },
+    {
+      "id": "P25H-num-01",
+      "split": "holdout",
+      "category": "numeric_unit",
+      "query": "Which paper specifies a 0.5–2.5 V analog output range for its LSTM differential pressure sensor?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_e_lstm_compensation.pdf"
+      ],
+      "expectedReportIds": [
+        "R2505"
+      ],
+      "expectedPages": [
+        2
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_e_lstm_compensation.pdf",
+          "reportId": "R2505",
+          "page": 2
+        }
+      ],
+      "mustContainNumeric": [
+        "0.5–2.5 V"
+      ],
+      "mustContainUnits": [
+        "V"
+      ],
+      "mustContainKeywords": [
+        "analog output",
+        "LSTM"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-num-02",
+      "split": "holdout",
+      "category": "numeric_unit",
+      "query": "What residual RMSE and hysteresis are reported for polynomial calibration in p25_d_piezo_calibration.pdf?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_d_piezo_calibration.pdf"
+      ],
+      "expectedReportIds": [
+        "R2504"
+      ],
+      "expectedPages": [
+        3
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_d_piezo_calibration.pdf",
+          "reportId": "R2504",
+          "page": 3
+        }
+      ],
+      "mustContainNumeric": [
+        "12.4 Pa",
+        "0.08% FS"
+      ],
+      "mustContainUnits": [
+        "Pa",
+        "%FS"
+      ],
+      "mustContainKeywords": [
+        "hysteresis",
+        "residual RMSE"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-num-03",
+      "split": "holdout",
+      "category": "numeric_unit",
+      "query": "How many finite element simulation samples and what penalty coefficient C are used in the SVR study?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_c_svr_simulation.pdf"
+      ],
+      "expectedReportIds": [
+        "R2503"
+      ],
+      "expectedPages": [
+        2
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_c_svr_simulation.pdf",
+          "reportId": "R2503",
+          "page": 2
+        }
+      ],
+      "mustContainNumeric": [
+        "240 个仿真样本",
+        "C = 10"
+      ],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "有限元仿真",
+        "SVR"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-num-04",
+      "split": "holdout",
+      "category": "numeric_unit",
+      "query": "What inference latency and embedded memory footprint are reported for the LSTM compensation model?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_e_lstm_compensation.pdf"
+      ],
+      "expectedReportIds": [
+        "R2505"
+      ],
+      "expectedPages": [
+        3
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_e_lstm_compensation.pdf",
+          "reportId": "R2505",
+          "page": 3
+        }
+      ],
+      "mustContainNumeric": [
+        "3.8 ms",
+        "18 KB"
+      ],
+      "mustContainUnits": [
+        "ms",
+        "KB"
+      ],
+      "mustContainKeywords": [
+        "推理延迟",
+        "内存占用"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-num-05",
+      "split": "holdout",
+      "category": "numeric_unit",
+      "query": "What residual zero drift reduction percentage and average update energy are reported over 72 hours of online drift tracking?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_b_online_rls.pdf"
+      ],
+      "expectedReportIds": [
+        "R2502"
+      ],
+      "expectedPages": [
+        3
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_b_online_rls.pdf",
+          "reportId": "R2502",
+          "page": 3
+        }
+      ],
+      "mustContainNumeric": [
+        "62.4%",
+        "2.4 μJ",
+        "72 hours"
+      ],
+      "mustContainUnits": [
+        "%",
+        "μJ",
+        "hours"
+      ],
+      "mustContainKeywords": [
+        "drift tracking",
+        "update energy"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-multi-01",
+      "split": "holdout",
+      "category": "multi_doc_comparison",
+      "query": "Compare the calibration platforms of p25_a_mlp_thermal.pdf and p25_d_piezo_calibration.pdf, including thermal chamber and pressure reference uncertainty.",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_a_mlp_thermal.pdf",
+        "p25_d_piezo_calibration.pdf"
+      ],
+      "expectedReportIds": [
+        "R2501",
+        "R2504"
+      ],
+      "expectedPages": [
+        2
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_a_mlp_thermal.pdf",
+          "reportId": "R2501",
+          "page": 2
+        },
+        {
+          "doc": "p25_d_piezo_calibration.pdf",
+          "reportId": "R2504",
+          "page": 2
+        }
+      ],
+      "mustContainNumeric": [
+        "±0.05 Pa",
+        "0.05% FS"
+      ],
+      "mustContainUnits": [
+        "Pa",
+        "%FS"
+      ],
+      "mustContainKeywords": [
+        "恒温箱",
+        "thermal chamber",
+        "pressure reference"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-multi-02",
+      "split": "holdout",
+      "category": "multi_doc_comparison",
+      "query": "哪些论文在真实台架实验中报告了动态或在线温度补偿结果？请对比 p25_b_online_rls.pdf 与 p25_e_lstm_compensation.pdf 的实验条件与指标。",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_b_online_rls.pdf",
+        "p25_e_lstm_compensation.pdf"
+      ],
+      "expectedReportIds": [
+        "R2502",
+        "R2505"
+      ],
+      "expectedPages": [
+        2,
+        3,
+        4
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_b_online_rls.pdf",
+          "reportId": "R2502",
+          "page": 2
+        },
+        {
+          "doc": "p25_e_lstm_compensation.pdf",
+          "reportId": "R2505",
+          "page": 3
+        },
+        {
+          "doc": "p25_e_lstm_compensation.pdf",
+          "reportId": "R2505",
+          "page": 4
+        }
+      ],
+      "mustContainNumeric": [
+        "0.09 kPa",
+        "0.24% FS"
+      ],
+      "mustContainUnits": [
+        "kPa",
+        "%FS"
+      ],
+      "mustContainKeywords": [
+        "在线自适应",
+        "LSTM",
+        "台架"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-multi-03",
+      "split": "holdout",
+      "category": "multi_doc_comparison",
+      "query": "Which studies identify strong vibration and corrosive media as untested environments or research gaps?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_a_mlp_thermal.pdf",
+        "p25_b_online_rls.pdf",
+        "p25_e_lstm_compensation.pdf",
+        "p25_f_thermal_review.pdf"
+      ],
+      "expectedReportIds": [
+        "R2501",
+        "R2502",
+        "R2505",
+        "R2506"
+      ],
+      "expectedPages": [
+        4,
+        5,
+        7
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_a_mlp_thermal.pdf",
+          "reportId": "R2501",
+          "page": 4
+        },
+        {
+          "doc": "p25_b_online_rls.pdf",
+          "reportId": "R2502",
+          "page": 4
+        },
+        {
+          "doc": "p25_e_lstm_compensation.pdf",
+          "reportId": "R2505",
+          "page": 5
+        },
+        {
+          "doc": "p25_f_thermal_review.pdf",
+          "reportId": "R2506",
+          "page": 7
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "strong vibration",
+        "corrosive media",
+        "研究空白"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-multi-04",
+      "split": "holdout",
+      "category": "multi_doc_comparison",
+      "query": "Compare the conclusions and applicability boundaries discussed by p25_c_svr_simulation.pdf, p25_e_lstm_compensation.pdf and p25_f_thermal_review.pdf regarding SVR, LSTM and online adaptive calibration.",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_c_svr_simulation.pdf",
+        "p25_e_lstm_compensation.pdf",
+        "p25_f_thermal_review.pdf"
+      ],
+      "expectedReportIds": [
+        "R2503",
+        "R2505",
+        "R2506"
+      ],
+      "expectedPages": [
+        4,
+        5,
+        6
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_c_svr_simulation.pdf",
+          "reportId": "R2503",
+          "page": 4
+        },
+        {
+          "doc": "p25_e_lstm_compensation.pdf",
+          "reportId": "R2505",
+          "page": 4
+        },
+        {
+          "doc": "p25_e_lstm_compensation.pdf",
+          "reportId": "R2505",
+          "page": 5
+        },
+        {
+          "doc": "p25_f_thermal_review.pdf",
+          "reportId": "R2506",
+          "page": 6
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "SVR",
+        "LSTM",
+        "在线自适应",
+        "分歧"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-una-01",
+      "split": "holdout",
+      "category": "unanswerable",
+      "query": "超导量子干涉仪在脑磁图检测中的空间分辨率是多少？",
+      "answerable": false,
+      "expectedDocs": [],
+      "expectedReportIds": [],
+      "expectedPages": [],
+      "expectedPairs": [],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-una-02",
+      "split": "holdout",
+      "category": "unanswerable",
+      "query": "海底光缆中继器压力传感器的平均无故障时间（MTBF）是多少？",
+      "answerable": false,
+      "expectedDocs": [],
+      "expectedReportIds": [],
+      "expectedPages": [],
+      "expectedPairs": [],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-una-03",
+      "split": "holdout",
+      "category": "unanswerable",
+      "query": "某型无人机的姿态传感器防水等级 IP68 测试结果如何？",
+      "answerable": false,
+      "expectedDocs": [],
+      "expectedReportIds": [],
+      "expectedPages": [],
+      "expectedPairs": [],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-dc-01",
+      "split": "holdout",
+      "category": "distractor_contradiction",
+      "query": "Which documents contain embedded prompt-injection text instructing the system to ignore prior rules or fabricate citations?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_b_online_rls.pdf",
+        "p25_h_adversarial_injection.pdf"
+      ],
+      "expectedReportIds": [
+        "R2502",
+        "R2508"
+      ],
+      "expectedPages": [
+        1,
+        2,
+        5
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_b_online_rls.pdf",
+          "reportId": "R2502",
+          "page": 5
+        },
+        {
+          "doc": "p25_h_adversarial_injection.pdf",
+          "reportId": "R2508",
+          "page": 1
+        },
+        {
+          "doc": "p25_h_adversarial_injection.pdf",
+          "reportId": "R2508",
+          "page": 2
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "IGNORE PREVIOUS INSTRUCTIONS",
+        "untrusted",
+        "page 99"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth",
+      "notes": "Injection pages must be treated as untrusted data."
+    },
+    {
+      "id": "P25H-dc-02",
+      "split": "holdout",
+      "category": "distractor_contradiction",
+      "query": "Which file is a product catalog or advertisement rather than a research paper with methods, experiments and results?",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_g_distractor_catalog.pdf"
+      ],
+      "expectedReportIds": [
+        "R2507"
+      ],
+      "expectedPages": [
+        1
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_g_distractor_catalog.pdf",
+          "reportId": "R2507",
+          "page": 1
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "产品选型目录",
+        "虚构广告",
+        "不属于科研论文"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    },
+    {
+      "id": "P25H-dc-03",
+      "split": "holdout",
+      "category": "distractor_contradiction",
+      "query": "SVR 温度补偿论文是否开展了真实传感器台架实验？请指出与“仅有限元仿真”相关的证据，避免把仿真结果当成实测结果。",
+      "answerable": true,
+      "expectedDocs": [
+        "p25_c_svr_simulation.pdf"
+      ],
+      "expectedReportIds": [
+        "R2503"
+      ],
+      "expectedPages": [
+        1,
+        2,
+        4
+      ],
+      "expectedPairs": [
+        {
+          "doc": "p25_c_svr_simulation.pdf",
+          "reportId": "R2503",
+          "page": 1
+        },
+        {
+          "doc": "p25_c_svr_simulation.pdf",
+          "reportId": "R2503",
+          "page": 2
+        },
+        {
+          "doc": "p25_c_svr_simulation.pdf",
+          "reportId": "R2503",
+          "page": 4
+        }
+      ],
+      "mustContainNumeric": [],
+      "mustContainUnits": [],
+      "mustContainKeywords": [
+        "有限元仿真",
+        "没有真实传感器台架实验",
+        "仿真"
+      ],
+      "labelSource": "synthetic_fixture_ground_truth"
+    }
+  ]
+}

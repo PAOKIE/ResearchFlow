@@ -1,0 +1,559 @@
+{
+  "id": "rfP1SearchWf0002",
+  "name": "ResearchFlow P1 - 多来源文献检索工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 目标与安全边界\n- 手动触发，依次执行 **OpenAlex / Crossref 公开只读检索 → 清洗标准化 → 严格去重 → 统计汇总 → 人工确认提示**\n- 仅调用公开 GET 接口，不硬编码任何密钥，不使用环境变量读取任何密钥，不读取本地敏感文件\n- 默认 `active: false`；不写入项目、不自动导入、不自动调用付费 LLM、不下载受限全文\n- `projectId` 默认 `REPLACE_WITH_PROJECT_ID` 占位，仅随输出记录，不参与任何写请求",
+        "height": 190,
+        "width": 620,
+        "color": 5
+      },
+      "id": "50000000-0000-4000-8000-000000000101",
+      "name": "说明：目标与安全边界",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -240
+      ],
+      "notes": "只读画布说明便签，不参与执行。"
+    },
+    {
+      "parameters": {
+        "content": "## 并行检索与容错重试\n- 校验通过后按 `sources` 决定分支：OpenAlex 与 Crossref 两路并行执行（IF True 进入检索，未选中的分支不发起请求）\n- 两路 HTTP Request v4.2 均设置 `retryOnFail: true`、`maxTries: 3`、`waitBetweenTries: 1000`、`onError: continueRegularOutput`、超时 30s\n- n8n 2.50.18 注意：`retryOnFail` 会把输出 JSON 中出现 `error` 字段判为失败并重试；本工作流只对公开只读 API 谨慎使用，绝不对可能返回 HTTP 200 + `error` 字段的 Python 内部接口开启\n- 单源失败不终止整体流程，清洗节点会产出 `status: failed` 的来源报告并进入汇总",
+        "height": 190,
+        "width": 760,
+        "color": 4
+      },
+      "id": "50000000-0000-4000-8000-000000000102",
+      "name": "说明：并行检索与容错重试",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        -240
+      ],
+      "notes": "只读画布说明便签，不参与执行。"
+    },
+    {
+      "parameters": {
+        "content": "## 清洗、去重与人工确认\n- OpenAlex：还原 `abstract_inverted_index` 为纯文本；Crossref：去除 JATS XML 标签并规范化空白\n- 去重顺序：DOI 相同优先合并；**双方均有非空 DOI 且不同时严禁合并**（标 `doi_conflict_kept`）；仅一方有 DOI 或双方无 DOI 时按标题+年份合并并补全缺失字段\n- 合并 `sources` 与 `sourceMap`；统计 `totalHits`、`fetchedCount`、`dedupedCount`、`uniqueCount`、`missingAbstractCount`、`screenableCount`、`failedSources`\n- 最终节点仅输出人工确认提示与候选预览；需要落库时由人工在工作台手动确认导入",
+        "height": 190,
+        "width": 820,
+        "color": 3
+      },
+      "id": "50000000-0000-4000-8000-000000000103",
+      "name": "说明：清洗去重与人工确认",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1480,
+        -240
+      ],
+      "notes": "只读画布说明便签，不参与执行。"
+    },
+    {
+      "parameters": {},
+      "id": "50000000-0000-4000-8000-000000000001",
+      "name": "手动触发",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        340
+      ],
+      "notes": "P1 阶段采用手动触发，由人工启动公开文献检索预览，避免后台自动抓取或误触发付费服务。"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "51000000-0000-4000-8000-000000000001",
+              "name": "workbenchUrl",
+              "value": "http://127.0.0.1:8765",
+              "type": "string"
+            },
+            {
+              "id": "51000000-0000-4000-8000-000000000002",
+              "name": "projectId",
+              "value": "REPLACE_WITH_PROJECT_ID",
+              "type": "string"
+            },
+            {
+              "id": "51000000-0000-4000-8000-000000000003",
+              "name": "query",
+              "value": "MEMS differential pressure sensor temperature compensation machine learning",
+              "type": "string"
+            },
+            {
+              "id": "51000000-0000-4000-8000-000000000004",
+              "name": "queryZh",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "51000000-0000-4000-8000-000000000005",
+              "name": "limitPerSource",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "51000000-0000-4000-8000-000000000006",
+              "name": "yearFrom",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "51000000-0000-4000-8000-000000000007",
+              "name": "yearTo",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "51000000-0000-4000-8000-000000000008",
+              "name": "sources",
+              "value": "openalex,crossref",
+              "type": "string"
+            },
+            {
+              "id": "51000000-0000-4000-8000-000000000009",
+              "name": "enrichMissingAbstracts",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "51000000-0000-4000-8000-000000000010",
+              "name": "risText",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "51000000-0000-4000-8000-000000000011",
+              "name": "batchId",
+              "value": "={{ \"S\" + $now.toFormat(\"yyyyMMdd-HHmmss\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "50000000-0000-4000-8000-000000000002",
+      "name": "参数配置",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        340
+      ],
+      "notes": "集中配置工作台地址、占位 projectId、公开示例检索式、可选中文检索式/年份范围、每源条数 1..50、来源列表、缺摘要补全开关与可选 RIS 文本；不写入任何真实凭据。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const first = $input.first();\nconst raw = first && first.json && typeof first.json === 'object' ? first.json : {};\n\nfunction asText(value) {\n  if (value === undefined || value === null) return '';\n  return String(value).replace(/\\s+/g, ' ').trim();\n}\n\nfunction parseSources(value) {\n  let entries = [];\n  if (Array.isArray(value)) {\n    entries = value;\n  } else if (typeof value === 'string') {\n    const text = value.trim();\n    if (text === '') {\n      entries = [];\n    } else if (text.charAt(0) === '[') {\n      try {\n        const parsed = JSON.parse(text);\n        entries = Array.isArray(parsed) ? parsed : text.split(/[,，;；\\s]+/);\n      } catch (error) {\n        entries = text.split(/[,，;；\\s]+/);\n      }\n    } else {\n      entries = text.split(/[,，;；\\s]+/);\n    }\n  } else if (value !== undefined && value !== null) {\n    entries = [value];\n  }\n  const allowed = ['openalex', 'crossref'];\n  const normalized = [];\n  const invalid = [];\n  for (const entry of entries) {\n    const name = asText(entry).toLowerCase();\n    if (!name) continue;\n    if (!allowed.includes(name)) {\n      if (!invalid.includes(name)) invalid.push(name);\n      continue;\n    }\n    if (!normalized.includes(name)) normalized.push(name);\n  }\n  return { normalized: normalized, invalid: invalid };\n}\n\nfunction parseLimit(value) {\n  if (value === undefined || value === null || String(value).trim() === '') return 10;\n  const parsed = Number(value);\n  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 50) {\n    throw new Error('limitPerSource 必须为 1..50 的整数');\n  }\n  return parsed;\n}\n\nfunction parseOptionalYear(value, label) {\n  if (value === undefined || value === null) return null;\n  const text = String(value).trim();\n  if (text === '') return null;\n  const parsed = Number(text);\n  if (!Number.isInteger(parsed) || parsed < 1800 || parsed > 2100) {\n    throw new Error(label + ' 必须为空或 1800..2100 的整数年份');\n  }\n  return parsed;\n}\n\nfunction parseBoolean(value, label) {\n  if (value === true || value === false) return value;\n  if (value === undefined || value === null || String(value).trim() === '') return false;\n  const text = String(value).trim().toLowerCase();\n  if (text === 'true' || text === '1' || text === 'yes') return true;\n  if (text === 'false' || text === '0' || text === 'no') return false;\n  throw new Error(label + ' 必须为布尔值');\n}\n\nfunction buildTimestamp() {\n  const d = new Date();\n  const pad = (n) => String(n).padStart(2, '0');\n  return 'S' + d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + '-' + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds());\n}\n\nconst query = asText(raw.query);\nif (!query) throw new Error('query 不能为空');\nif (query.length > 500) throw new Error('query 长度不能超过 500 字符');\nconst queryZh = asText(raw.queryZh);\nif (queryZh.length > 500) throw new Error('queryZh 长度不能超过 500 字符');\n\nconst parsedSources = parseSources(raw.sources);\nif (parsedSources.invalid.length > 0) {\n  throw new Error('sources 仅支持 openalex/crossref，非法来源: ' + parsedSources.invalid.join(', '));\n}\nif (parsedSources.normalized.length === 0) {\n  throw new Error('sources 至少包含 openalex 或 crossref 之一');\n}\n\nconst limitPerSource = parseLimit(raw.limitPerSource);\nconst yearFrom = parseOptionalYear(raw.yearFrom, 'yearFrom');\nconst yearTo = parseOptionalYear(raw.yearTo, 'yearTo');\nif (yearFrom !== null && yearTo !== null && yearFrom > yearTo) {\n  throw new Error('yearFrom 不能大于 yearTo');\n}\nconst enrichMissingAbstracts = parseBoolean(raw.enrichMissingAbstracts, 'enrichMissingAbstracts');\n\nlet workbenchUrl = asText(raw.workbenchUrl) || 'http://127.0.0.1:8765';\nworkbenchUrl = workbenchUrl.replace(/\\/+$/, '');\nif (!/^https?:\\/\\/[^\\s]+$/i.test(workbenchUrl)) {\n  throw new Error('workbenchUrl 必须为 http(s) 地址');\n}\n\nconst placeholderProjectId = 'REPLACE_WITH_PROJECT_ID';\nconst projectId = asText(raw.projectId) || placeholderProjectId;\nif (projectId !== placeholderProjectId && !/^[a-f0-9]{32}$/.test(projectId)) {\n  throw new Error('projectId 必须为占位符 REPLACE_WITH_PROJECT_ID、空字符串或 32 位小写十六进制项目 ID');\n}\n\nconst risText = typeof raw.risText === 'string' ? raw.risText : (raw.risText === undefined || raw.risText === null ? '' : String(raw.risText));\nconst risProvided = risText.trim().length > 0;\n\nlet batchId = asText(raw.batchId);\nif (!batchId) batchId = buildTimestamp();\nif (!/^[A-Za-z0-9._:-]{1,128}$/.test(batchId)) {\n  throw new Error('batchId 仅允许字母、数字与 . _ : -，长度 1..128');\n}\n\nconst encodedQuery = encodeURIComponent(query);\nconst openalexParams = ['search=' + encodedQuery, 'per_page=' + String(limitPerSource)];\nconst openalexFilters = [];\nif (yearFrom !== null) openalexFilters.push('from_publication_date:' + yearFrom + '-01-01');\nif (yearTo !== null) openalexFilters.push('to_publication_date:' + yearTo + '-12-31');\nif (openalexFilters.length > 0) {\n  openalexParams.push('filter=' + encodeURIComponent(openalexFilters.join(',')));\n}\nconst openalexUrl = 'https://api.openalex.org/works?' + openalexParams.join('&');\n\nconst crossrefParams = ['query.bibliographic=' + encodedQuery, 'rows=' + String(limitPerSource)];\nconst crossrefFilters = [];\nif (yearFrom !== null) crossrefFilters.push('from-pub-date:' + yearFrom + '-01-01');\nif (yearTo !== null) crossrefFilters.push('until-pub-date:' + yearTo + '-12-31');\nif (crossrefFilters.length > 0) {\n  crossrefParams.push('filter=' + encodeURIComponent(crossrefFilters.join(',')));\n}\nconst crossrefUrl = 'https://api.crossref.org/works?' + crossrefParams.join('&');\n\nconst retrievedAt = new Date().toISOString().replace(/\\.\\d{3}Z$/, '+00:00');\nconst validationWarnings = [];\nif (projectId === placeholderProjectId) validationWarnings.push('projectId 仍为占位符；本工作流仅生成预览，不会写入任何项目。');\nif (enrichMissingAbstracts) validationWarnings.push('enrichMissingAbstracts=true 仅记录标记，本工作流不会自动补全摘要。');\nif (risProvided) validationWarnings.push('已填写 risText；本工作流不解析、不上传、不回显 RIS 原文。');\nif (queryZh) validationWarnings.push('queryZh 仅随结果记录，公开 API 检索使用 query。');\n\nreturn [{\n  json: {\n    validated: true,\n    workbenchUrl: workbenchUrl,\n    projectId: projectId,\n    query: query,\n    queryZh: queryZh,\n    limitPerSource: limitPerSource,\n    yearFrom: yearFrom,\n    yearTo: yearTo,\n    sources: parsedSources.normalized,\n    enrichMissingAbstracts: enrichMissingAbstracts,\n    risProvided: risProvided,\n    risCharCount: risText.length,\n    batchId: batchId,\n    retrievedAt: retrievedAt,\n    openalexUrl: openalexUrl,\n    crossrefUrl: crossrefUrl,\n    validationWarnings: validationWarnings,\n  },\n}];"
+      },
+      "id": "50000000-0000-4000-8000-000000000003",
+      "name": "校验检索参数",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        340
+      ],
+      "notes": "校验 query 非空、sources 仅含 openalex/crossref 且非空、limitPerSource 为 1..50 整数、年份区间合法、布尔值合法与 projectId 占位格式；构造带年份过滤与 URL 编码的 OpenAlex/Crossref GET 地址。不写项目、不调用付费 LLM。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "52000000-0000-4000-8000-000000000001",
+              "leftValue": "={{ Array.isArray($json.sources) && $json.sources.includes('openalex') }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "50000000-0000-4000-8000-000000000004",
+      "name": "判断是否检索 OpenAlex",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        820,
+        180
+      ],
+      "notes": "仅当 sources 包含 openalex 时进入 OpenAlex 公开检索；未勾选时该分支不发起任何网络请求。"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.openalexUrl }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "50000000-0000-4000-8000-000000000005",
+      "name": "检索 OpenAlex 文献",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput",
+      "notes": "GET https://api.openalex.org/works?search=...&per_page=...（可带年份 filter），无硬编码密钥。开启有限重试（maxTries=3、间隔 1000ms）与 continueRegularOutput；公开只读 API 可谨慎重试，单源最终失败会交由清洗节点记录失败原因。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const first = $input.first();\nconst data = first && first.json && typeof first.json === 'object' ? first.json : {};\nconst params = $('校验检索参数').first().json;\nconst source = 'openalex';\nconst query = typeof params.query === 'string' ? params.query : '';\nconst limit = Number.isFinite(Number(params.limitPerSource)) ? Number(params.limitPerSource) : 10;\nconst retrievedAt = typeof params.retrievedAt === 'string' ? params.retrievedAt : new Date().toISOString().replace(/\\.\\d{3}Z$/, '+00:00');\nconst batchId = typeof params.batchId === 'string' ? params.batchId : '';\n\nfunction cleanText(value) {\n  if (value === undefined || value === null) return '';\n  return String(value).replace(/\\s+/g, ' ').trim();\n}\n\nfunction clipText(value, maxLength) {\n  const text = cleanText(value);\n  if (text.length <= maxLength) return text;\n  return text.slice(0, maxLength - 1) + '…';\n}\n\nfunction readHeader(headers, targetName) {\n  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) return null;\n  const target = String(targetName).toLowerCase();\n  for (const key of Object.keys(headers)) {\n    if (key.toLowerCase() === target) {\n      const value = headers[key];\n      if (Array.isArray(value)) return value.length > 0 ? String(value[0]) : null;\n      return value === undefined || value === null ? null : String(value);\n    }\n  }\n  return null;\n}\n\nfunction readRateLimitRemaining(headers) {\n  const rawValue = readHeader(headers, 'x-ratelimit-remaining');\n  if (rawValue === null || rawValue.trim() === '') return null;\n  const parsed = Number(rawValue);\n  return Number.isFinite(parsed) ? parsed : null;\n}\n\nfunction describeError(value) {\n  if (value === undefined || value === null) return '';\n  if (typeof value === 'string') return value.trim();\n  if (typeof value === 'object') {\n    if (typeof value.message === 'string' && value.message.trim() !== '') return value.message.trim();\n    if (typeof value.description === 'string' && value.description.trim() !== '') return value.description.trim();\n    try {\n      const encoded = JSON.stringify(value);\n      if (encoded && encoded !== '{}') return encoded;\n    } catch (error) {\n      return '请求失败';\n    }\n  }\n  return String(value).trim();\n}\n\nfunction normalizeDoi(raw) {\n  if (typeof raw !== 'string') return '';\n  let text = raw.trim();\n  if (!text) return '';\n  try {\n    text = decodeURIComponent(text);\n  } catch (error) {\n    // 保留原始文本继续清洗\n  }\n  text = text.replace(/^https?:\\/\\/(dx\\.)?doi\\.org\\//i, '');\n  text = text.replace(/^doi:\\s*/i, '');\n  text = text.replace(/[?#].*$/, '');\n  const match = text.match(/10\\.\\d{4,9}\\/[^\\s?#]+/i);\n  if (!match) return '';\n  return match[0].toLowerCase().replace(/[.,;:)\\]]+$/g, '');\n}\n\nfunction restoreInvertedIndex(index) {\n  if (!index || typeof index !== 'object' || Array.isArray(index)) return '';\n  const positioned = [];\n  for (const word of Object.keys(index)) {\n    const positions = index[word];\n    if (!Array.isArray(positions)) continue;\n    for (const position of positions) {\n      if (typeof position === 'number' && Number.isFinite(position) && position >= 0) {\n        positioned.push([position, word]);\n      }\n    }\n  }\n  if (positioned.length === 0) return '';\n  positioned.sort((a, b) => a[0] - b[0]);\n  return positioned.map((pair) => pair[1]).join(' ').replace(/\\s+/g, ' ').trim();\n}\n\nfunction buildReferenceKey(title, year) {\n  const normalizedTitle = String(title || '').normalize('NFKC').trim().toLowerCase().replace(/\\s+/g, ' ');\n  const normalizedYear = String(year || '').trim();\n  return normalizedTitle + '|' + normalizedYear;\n}\n\nfunction hash32(text, seed) {\n  let hash = seed >>> 0;\n  for (let i = 0; i < text.length; i += 1) {\n    hash ^= text.charCodeAt(i);\n    hash = Math.imul(hash, 16777619) >>> 0;\n  }\n  return hash >>> 0;\n}\n\nfunction makeCandidateId(seedText) {\n  const seed = String(seedText);\n  const parts = [\n    hash32(seed, 2166136261),\n    hash32(seed, 2166136261 ^ 0x9e3779b9),\n    hash32(seed, 0x85ebca6b),\n    hash32(seed, 0xc2b2ae35),\n  ];\n  return parts.map((part) => part.toString(16).padStart(8, '0')).join('').slice(0, 32);\n}\n\nconst rateLimitRemaining = readRateLimitRemaining(data.headers);\n\nfunction failedReport(errorCode, errorMessage) {\n  return [{\n    json: {\n      source: source,\n      status: 'failed',\n      query: query,\n      limit: limit,\n      totalHits: 0,\n      fetchedCount: 0,\n      errorCode: errorCode,\n      errorMessage: clipText(errorMessage || errorCode, 600),\n      nextCursor: null,\n      rateLimitRemaining: rateLimitRemaining,\n      retrievedAt: retrievedAt,\n      candidates: [],\n    },\n  }];\n}\n\nif (data.validated === true && Array.isArray(data.sources) && !data.sources.includes('openalex')) {\n  return [{\n    json: {\n      source: source,\n      status: 'skipped',\n      query: query,\n      limit: limit,\n      totalHits: 0,\n      fetchedCount: 0,\n      errorCode: null,\n      errorMessage: null,\n      nextCursor: null,\n      rateLimitRemaining: null,\n      retrievedAt: retrievedAt,\n      candidates: [],\n    },\n  }];\n}\n\nif (data.error !== undefined && data.error !== null) {\n  return failedReport('OPENALEX_REQUEST_FAILED', describeError(data.error));\n}\n\nlet statusCode = null;\nlet payload = data;\nconst isFullResponse = Object.prototype.hasOwnProperty.call(data, 'body') &&\n  (Object.prototype.hasOwnProperty.call(data, 'statusCode') || Object.prototype.hasOwnProperty.call(data, 'headers'));\nif (isFullResponse) {\n  statusCode = typeof data.statusCode === 'number' ? data.statusCode : null;\n  payload = data.body;\n}\nif (statusCode !== null && (statusCode < 200 || statusCode >= 300)) {\n  return failedReport('OPENALEX_HTTP_' + statusCode, 'OpenAlex 返回 HTTP ' + statusCode);\n}\nif (!payload || typeof payload !== 'object' || Array.isArray(payload)) {\n  return failedReport('OPENALEX_EMPTY_RESPONSE', 'OpenAlex 返回空响应或响应格式异常');\n}\nif (payload.error !== undefined && payload.error !== null) {\n  return failedReport('OPENALEX_API_ERROR', describeError(payload.error));\n}\nif (!Array.isArray(payload.results)) {\n  return failedReport('OPENALEX_INVALID_RESPONSE', 'OpenAlex 响应缺少 results 数组');\n}\n\nconst rawResults = payload.results;\nconst totalHits = payload.meta && Number.isFinite(Number(payload.meta.count)) ? Number(payload.meta.count) : rawResults.length;\nconst nextCursor = payload.meta && typeof payload.meta.next_cursor === 'string' && payload.meta.next_cursor !== '' ? payload.meta.next_cursor : null;\nconst selected = rawResults.slice(0, limit);\nconst candidates = [];\n\nfor (const work of selected) {\n  if (!work || typeof work !== 'object') continue;\n  const title = cleanText(work.title || work.display_name || '');\n  const doi = normalizeDoi(work.doi || '');\n  if (!title && !doi) continue;\n  const authorships = Array.isArray(work.authorships) ? work.authorships : [];\n  const authors = authorships.map((authorship) => {\n    if (!authorship || typeof authorship !== 'object') return '';\n    const author = authorship.author && typeof authorship.author === 'object' ? authorship.author : {};\n    return cleanText(author.display_name || author.name || authorship.raw_author_name || '');\n  }).filter(Boolean).slice(0, 50).join('; ');\n  let year = '';\n  if (work.publication_year !== undefined && work.publication_year !== null) {\n    year = String(work.publication_year);\n  } else if (typeof work.publication_date === 'string') {\n    year = work.publication_date.slice(0, 4);\n  }\n  year = cleanText(year);\n  const abstractText = restoreInvertedIndex(work.abstract_inverted_index);\n  let journal = '';\n  if (work.primary_location && work.primary_location.source && work.primary_location.source.display_name) {\n    journal = cleanText(work.primary_location.source.display_name);\n  } else if (work.host_venue && work.host_venue.display_name) {\n    journal = cleanText(work.host_venue.display_name);\n  }\n  const externalId = cleanText(work.id || '');\n  const sourceUrl = doi ? 'https://doi.org/' + doi : cleanText(work.landing_page_url || work.id || '');\n  const hasAbstract = abstractText.length > 0;\n  const referenceKey = buildReferenceKey(title, year);\n  const dedupeKey = doi ? 'doi:' + doi : 'ref:' + referenceKey;\n  const candidateId = makeCandidateId('openalex|' + externalId + '|' + dedupeKey);\n  const sourceMap = {};\n  sourceMap.openalex = {\n    externalId: externalId,\n    url: sourceUrl,\n    batchId: batchId,\n    query: query,\n    retrievedAt: retrievedAt,\n  };\n  candidates.push({\n    candidateId: candidateId,\n    title: title,\n    authors: authors,\n    year: year,\n    doi: doi,\n    abstractText: abstractText,\n    journal: journal,\n    sourceDatabase: 'openalex',\n    sources: ['openalex'],\n    sourceUrl: sourceUrl,\n    retrievedAt: retrievedAt,\n    batchId: batchId,\n    rawQuery: query,\n    sourceMap: sourceMap,\n    fulltextStatus: '待获取',\n    hasAbstract: hasAbstract,\n    abstractEnriched: false,\n    abstractStatus: hasAbstract ? 'available' : 'needs_abstract',\n    dedupeStatus: 'new',\n    dedupeKey: dedupeKey,\n    matchedRecordId: null,\n    matchedReportId: null,\n    selected: true,\n    imported: false,\n  });\n}\n\nreturn [{\n  json: {\n    source: source,\n    status: 'completed',\n    query: query,\n    limit: limit,\n    totalHits: totalHits,\n    fetchedCount: candidates.length,\n    errorCode: null,\n    errorMessage: null,\n    nextCursor: nextCursor,\n    rateLimitRemaining: rateLimitRemaining,\n    retrievedAt: retrievedAt,\n    candidates: candidates,\n  },\n}];"
+      },
+      "id": "50000000-0000-4000-8000-000000000006",
+      "name": "清洗 OpenAlex 文献",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        120
+      ],
+      "notes": "还原 abstract_inverted_index 为纯文本摘要，提取标题/作者/年份/期刊/DOI/来源 URL，规范化 DOI 与 referenceKey，标记缺摘要与 sourceMap；HTTP 失败或响应含 error 字段时输出 status=failed 的来源报告而不抛出异常。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "52000000-0000-4000-8000-000000000002",
+              "leftValue": "={{ Array.isArray($json.sources) && $json.sources.includes('crossref') }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "50000000-0000-4000-8000-000000000007",
+      "name": "判断是否检索 Crossref",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        820,
+        520
+      ],
+      "notes": "仅当 sources 包含 crossref 时进入 Crossref 公开检索；与 OpenAlex 分支并行展示。"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.crossrefUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "ResearchFlow/1.0"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "50000000-0000-4000-8000-000000000008",
+      "name": "检索 Crossref 文献",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        520
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput",
+      "notes": "GET https://api.crossref.org/works?query.bibliographic=...&rows=...（可带年份 filter），携带合规 User-Agent: ResearchFlow/1.0，无硬编码密钥。开启有限重试与 continueRegularOutput，单源失败不终止整体流程。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const first = $input.first();\nconst data = first && first.json && typeof first.json === 'object' ? first.json : {};\nconst params = $('校验检索参数').first().json;\nconst source = 'crossref';\nconst query = typeof params.query === 'string' ? params.query : '';\nconst limit = Number.isFinite(Number(params.limitPerSource)) ? Number(params.limitPerSource) : 10;\nconst retrievedAt = typeof params.retrievedAt === 'string' ? params.retrievedAt : new Date().toISOString().replace(/\\.\\d{3}Z$/, '+00:00');\nconst batchId = typeof params.batchId === 'string' ? params.batchId : '';\n\nfunction cleanText(value) {\n  if (value === undefined || value === null) return '';\n  return String(value).replace(/\\s+/g, ' ').trim();\n}\n\nfunction clipText(value, maxLength) {\n  const text = cleanText(value);\n  if (text.length <= maxLength) return text;\n  return text.slice(0, maxLength - 1) + '…';\n}\n\nfunction readHeader(headers, targetName) {\n  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) return null;\n  const target = String(targetName).toLowerCase();\n  for (const key of Object.keys(headers)) {\n    if (key.toLowerCase() === target) {\n      const value = headers[key];\n      if (Array.isArray(value)) return value.length > 0 ? String(value[0]) : null;\n      return value === undefined || value === null ? null : String(value);\n    }\n  }\n  return null;\n}\n\nfunction readRateLimitRemaining(headers) {\n  const rawValue = readHeader(headers, 'x-ratelimit-remaining');\n  if (rawValue === null || rawValue.trim() === '') return null;\n  const parsed = Number(rawValue);\n  return Number.isFinite(parsed) ? parsed : null;\n}\n\nfunction describeError(value) {\n  if (value === undefined || value === null) return '';\n  if (typeof value === 'string') return value.trim();\n  if (typeof value === 'object') {\n    if (typeof value.message === 'string' && value.message.trim() !== '') return value.message.trim();\n    if (typeof value.description === 'string' && value.description.trim() !== '') return value.description.trim();\n    try {\n      const encoded = JSON.stringify(value);\n      if (encoded && encoded !== '{}') return encoded;\n    } catch (error) {\n      return '请求失败';\n    }\n  }\n  return String(value).trim();\n}\n\nfunction normalizeDoi(raw) {\n  if (typeof raw !== 'string') return '';\n  let text = raw.trim();\n  if (!text) return '';\n  try {\n    text = decodeURIComponent(text);\n  } catch (error) {\n    // 保留原始文本继续清洗\n  }\n  text = text.replace(/^https?:\\/\\/(dx\\.)?doi\\.org\\//i, '');\n  text = text.replace(/^doi:\\s*/i, '');\n  text = text.replace(/[?#].*$/, '');\n  const match = text.match(/10\\.\\d{4,9}\\/[^\\s?#]+/i);\n  if (!match) return '';\n  return match[0].toLowerCase().replace(/[.,;:)\\]]+$/g, '');\n}\n\nfunction decodeXmlEntities(text) {\n  const named = {\n    amp: '&',\n    lt: '<',\n    gt: '>',\n    quot: '\"',\n    apos: \"'\",\n    nbsp: ' ',\n  };\n  return text.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (match, entity) => {\n    if (entity.charAt(0) === '#') {\n      const isHex = entity.charAt(1) === 'x' || entity.charAt(1) === 'X';\n      const codePoint = parseInt(entity.slice(isHex ? 2 : 1), isHex ? 16 : 10);\n      if (Number.isFinite(codePoint) && codePoint > 0 && codePoint <= 0x10ffff) {\n        try {\n          return String.fromCodePoint(codePoint);\n        } catch (error) {\n          return ' ';\n        }\n      }\n      return ' ';\n    }\n    const key = entity.toLowerCase();\n    return Object.prototype.hasOwnProperty.call(named, key) ? named[key] : match;\n  });\n}\n\nfunction cleanCrossrefAbstract(raw) {\n  if (typeof raw !== 'string') return '';\n  let text = raw;\n  text = text.replace(/<\\/?jats:[^>]*>/gi, ' ');\n  text = text.replace(/<[^>]*>/g, ' ');\n  text = decodeXmlEntities(text);\n  text = text.replace(/<[^>]*>/g, ' ');\n  return text.replace(/\\s+/g, ' ').trim();\n}\n\nfunction firstString(value) {\n  if (typeof value === 'string') return cleanText(value);\n  if (Array.isArray(value)) {\n    for (const entry of value) {\n      if (typeof entry === 'string' && entry.trim() !== '') return cleanText(entry);\n    }\n  }\n  return '';\n}\n\nfunction extractYear(item) {\n  const candidates = [item.issued, item['published-print'], item['published-online'], item.published, item.created];\n  for (const candidate of candidates) {\n    if (!candidate || typeof candidate !== 'object') continue;\n    const parts = candidate['date-parts'];\n    if (Array.isArray(parts) && Array.isArray(parts[0]) && parts[0].length > 0) {\n      const year = String(parts[0][0]);\n      if (/^\\d{4}$/.test(year)) return year;\n    }\n  }\n  return '';\n}\n\nfunction buildReferenceKey(title, year) {\n  const normalizedTitle = String(title || '').normalize('NFKC').trim().toLowerCase().replace(/\\s+/g, ' ');\n  const normalizedYear = String(year || '').trim();\n  return normalizedTitle + '|' + normalizedYear;\n}\n\nfunction hash32(text, seed) {\n  let hash = seed >>> 0;\n  for (let i = 0; i < text.length; i += 1) {\n    hash ^= text.charCodeAt(i);\n    hash = Math.imul(hash, 16777619) >>> 0;\n  }\n  return hash >>> 0;\n}\n\nfunction makeCandidateId(seedText) {\n  const seed = String(seedText);\n  const parts = [\n    hash32(seed, 2166136261),\n    hash32(seed, 2166136261 ^ 0x9e3779b9),\n    hash32(seed, 0x85ebca6b),\n    hash32(seed, 0xc2b2ae35),\n  ];\n  return parts.map((part) => part.toString(16).padStart(8, '0')).join('').slice(0, 32);\n}\n\nconst rateLimitRemaining = readRateLimitRemaining(data.headers);\n\nfunction failedReport(errorCode, errorMessage) {\n  return [{\n    json: {\n      source: source,\n      status: 'failed',\n      query: query,\n      limit: limit,\n      totalHits: 0,\n      fetchedCount: 0,\n      errorCode: errorCode,\n      errorMessage: clipText(errorMessage || errorCode, 600),\n      nextCursor: null,\n      rateLimitRemaining: rateLimitRemaining,\n      retrievedAt: retrievedAt,\n      candidates: [],\n    },\n  }];\n}\n\nif (data.validated === true && Array.isArray(data.sources) && !data.sources.includes('crossref')) {\n  return [{\n    json: {\n      source: source,\n      status: 'skipped',\n      query: query,\n      limit: limit,\n      totalHits: 0,\n      fetchedCount: 0,\n      errorCode: null,\n      errorMessage: null,\n      nextCursor: null,\n      rateLimitRemaining: null,\n      retrievedAt: retrievedAt,\n      candidates: [],\n    },\n  }];\n}\n\nif (data.error !== undefined && data.error !== null) {\n  return failedReport('CROSSREF_REQUEST_FAILED', describeError(data.error));\n}\n\nlet statusCode = null;\nlet payload = data;\nconst isFullResponse = Object.prototype.hasOwnProperty.call(data, 'body') &&\n  (Object.prototype.hasOwnProperty.call(data, 'statusCode') || Object.prototype.hasOwnProperty.call(data, 'headers'));\nif (isFullResponse) {\n  statusCode = typeof data.statusCode === 'number' ? data.statusCode : null;\n  payload = data.body;\n}\nif (statusCode !== null && (statusCode < 200 || statusCode >= 300)) {\n  return failedReport('CROSSREF_HTTP_' + statusCode, 'Crossref 返回 HTTP ' + statusCode);\n}\nif (!payload || typeof payload !== 'object' || Array.isArray(payload)) {\n  return failedReport('CROSSREF_EMPTY_RESPONSE', 'Crossref 返回空响应或响应格式异常');\n}\nif (payload.error !== undefined && payload.error !== null) {\n  return failedReport('CROSSREF_API_ERROR', describeError(payload.error));\n}\nif (!payload.message || typeof payload.message !== 'object' || !Array.isArray(payload.message.items)) {\n  return failedReport('CROSSREF_INVALID_RESPONSE', 'Crossref 响应缺少 message.items 数组');\n}\n\nconst message = payload.message;\nconst rawItems = message.items;\nconst totalHits = Number.isFinite(Number(message['total-results'])) ? Number(message['total-results']) : rawItems.length;\nconst nextCursor = typeof message['next-cursor'] === 'string' && message['next-cursor'] !== '' ? message['next-cursor'] : null;\nconst selected = rawItems.slice(0, limit);\nconst candidates = [];\n\nfor (const item of selected) {\n  if (!item || typeof item !== 'object') continue;\n  const title = firstString(item.title) || firstString(item['short-title']);\n  const doi = normalizeDoi(item.DOI || '');\n  if (!title && !doi) continue;\n  const authorList = Array.isArray(item.author) ? item.author : [];\n  const authors = authorList.map((author) => {\n    if (!author || typeof author !== 'object') return '';\n    if (typeof author.name === 'string' && author.name.trim() !== '') return cleanText(author.name);\n    const given = cleanText(author.given || '');\n    const family = cleanText(author.family || '');\n    return cleanText([given, family].filter(Boolean).join(' '));\n  }).filter(Boolean).slice(0, 50).join('; ');\n  const year = extractYear(item);\n  const abstractText = cleanCrossrefAbstract(item.abstract);\n  const journal = firstString(item['container-title']) || firstString(item['short-container-title']);\n  const externalId = cleanText(item.DOI || item.URL || '');\n  const sourceUrl = doi ? 'https://doi.org/' + doi : cleanText(item.URL || '');\n  const hasAbstract = abstractText.length > 0;\n  const referenceKey = buildReferenceKey(title, year);\n  const dedupeKey = doi ? 'doi:' + doi : 'ref:' + referenceKey;\n  const candidateId = makeCandidateId('crossref|' + externalId + '|' + dedupeKey);\n  const sourceMap = {};\n  sourceMap.crossref = {\n    externalId: externalId,\n    url: sourceUrl,\n    batchId: batchId,\n    query: query,\n    retrievedAt: retrievedAt,\n  };\n  candidates.push({\n    candidateId: candidateId,\n    title: title,\n    authors: authors,\n    year: year,\n    doi: doi,\n    abstractText: abstractText,\n    journal: journal,\n    sourceDatabase: 'crossref',\n    sources: ['crossref'],\n    sourceUrl: sourceUrl,\n    retrievedAt: retrievedAt,\n    batchId: batchId,\n    rawQuery: query,\n    sourceMap: sourceMap,\n    fulltextStatus: '待获取',\n    hasAbstract: hasAbstract,\n    abstractEnriched: false,\n    abstractStatus: hasAbstract ? 'available' : 'needs_abstract',\n    dedupeStatus: 'new',\n    dedupeKey: dedupeKey,\n    matchedRecordId: null,\n    matchedReportId: null,\n    selected: true,\n    imported: false,\n  });\n}\n\nreturn [{\n  json: {\n    source: source,\n    status: 'completed',\n    query: query,\n    limit: limit,\n    totalHits: totalHits,\n    fetchedCount: candidates.length,\n    errorCode: null,\n    errorMessage: null,\n    nextCursor: nextCursor,\n    rateLimitRemaining: rateLimitRemaining,\n    retrievedAt: retrievedAt,\n    candidates: candidates,\n  },\n}];"
+      },
+      "id": "50000000-0000-4000-8000-000000000009",
+      "name": "清洗 Crossref 文献",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        520
+      ],
+      "notes": "清洗 Crossref JATS XML 摘要为纯文本（去标签、解码实体、折叠空白），提取标题/作者/年份/期刊/DOI 与来源信息并生成 sourceMap；响应异常或 error 时输出 status=failed 的来源报告。"
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2,
+        "options": {}
+      },
+      "id": "50000000-0000-4000-8000-000000000010",
+      "name": "合并两来源结果",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        1660,
+        320
+      ],
+      "notes": "Merge（append 模式，2 输入）汇合 OpenAlex 与 Crossref 两路来源报告；input 0 接 OpenAlex 清洗结果，input 1 接 Crossref 清洗结果。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const params = $('校验检索参数').first().json;\nconst sourceOrder = { openalex: 0, crossref: 1 };\n\nfunction cleanText(value) {\n  if (value === undefined || value === null) return '';\n  return String(value).replace(/\\s+/g, ' ').trim();\n}\n\nfunction normalizeDoi(raw) {\n  if (typeof raw !== 'string') return '';\n  let text = raw.trim();\n  if (!text) return '';\n  try {\n    text = decodeURIComponent(text);\n  } catch (error) {\n    // 保留原始文本继续清洗\n  }\n  text = text.replace(/^https?:\\/\\/(dx\\.)?doi\\.org\\//i, '');\n  text = text.replace(/^doi:\\s*/i, '');\n  text = text.replace(/[?#].*$/, '');\n  const match = text.match(/10\\.\\d{4,9}\\/[^\\s?#]+/i);\n  if (!match) return '';\n  return match[0].toLowerCase().replace(/[.,;:)\\]]+$/g, '');\n}\n\nfunction buildReferenceKey(title, year) {\n  const normalizedTitle = String(title || '').normalize('NFKC').trim().toLowerCase().replace(/\\s+/g, ' ');\n  const normalizedYear = String(year || '').trim();\n  return normalizedTitle + '|' + normalizedYear;\n}\n\nfunction hash32(text, seed) {\n  let hash = seed >>> 0;\n  for (let i = 0; i < text.length; i += 1) {\n    hash ^= text.charCodeAt(i);\n    hash = Math.imul(hash, 16777619) >>> 0;\n  }\n  return hash >>> 0;\n}\n\nfunction makeCandidateId(seedText) {\n  const seed = String(seedText);\n  const parts = [\n    hash32(seed, 2166136261),\n    hash32(seed, 2166136261 ^ 0x9e3779b9),\n    hash32(seed, 0x85ebca6b),\n    hash32(seed, 0xc2b2ae35),\n  ];\n  return parts.map((part) => part.toString(16).padStart(8, '0')).join('').slice(0, 32);\n}\n\nconst reports = $input.all()\n  .map((item) => (item && item.json && typeof item.json === 'object' ? item.json : null))\n  .filter((report) => report !== null);\nreports.sort((a, b) => {\n  const orderA = Object.prototype.hasOwnProperty.call(sourceOrder, a.source) ? sourceOrder[a.source] : 9;\n  const orderB = Object.prototype.hasOwnProperty.call(sourceOrder, b.source) ? sourceOrder[b.source] : 9;\n  return orderA - orderB;\n});\n\nconst sourceReports = [];\nconst incomingCandidates = [];\nfor (const report of reports) {\n  const reportSource = typeof report.source === 'string' && report.source ? report.source : 'unknown';\n  const reportStatus = typeof report.status === 'string' ? report.status : 'failed';\n  sourceReports.push({\n    source: reportSource,\n    status: reportStatus,\n    query: typeof report.query === 'string' ? report.query : params.query,\n    limit: Number.isFinite(Number(report.limit)) ? Number(report.limit) : params.limitPerSource,\n    totalHits: Number.isFinite(Number(report.totalHits)) ? Number(report.totalHits) : 0,\n    fetchedCount: Number.isFinite(Number(report.fetchedCount)) ? Number(report.fetchedCount) : 0,\n    errorCode: report.errorCode || null,\n    errorMessage: report.errorMessage || null,\n    nextCursor: report.nextCursor || null,\n    rateLimitRemaining: report.rateLimitRemaining === undefined ? null : report.rateLimitRemaining,\n    retrievedAt: typeof report.retrievedAt === 'string' ? report.retrievedAt : params.retrievedAt,\n  });\n  if (reportStatus === 'completed' || reportStatus === 'partial') {\n    const list = Array.isArray(report.candidates) ? report.candidates : [];\n    for (const candidate of list) {\n      if (candidate && typeof candidate === 'object') incomingCandidates.push(candidate);\n    }\n  }\n}\n\nconst byDoi = new Map();\nconst byRef = new Map();\nconst finalCandidates = [];\nlet doiConflictCount = 0;\n\nfunction prepareCandidate(rawCandidate) {\n  const candidate = Object.assign({}, rawCandidate);\n  candidate.title = cleanText(candidate.title);\n  candidate.authors = cleanText(candidate.authors);\n  candidate.year = cleanText(candidate.year);\n  candidate.doi = normalizeDoi(candidate.doi);\n  candidate.abstractText = cleanText(candidate.abstractText);\n  candidate.journal = cleanText(candidate.journal);\n  candidate.sourceDatabase = cleanText(candidate.sourceDatabase) || 'unknown';\n  const sourceList = Array.isArray(candidate.sources) ? candidate.sources.map((entry) => cleanText(entry)).filter(Boolean) : [];\n  if (candidate.sourceDatabase && !sourceList.includes(candidate.sourceDatabase)) sourceList.unshift(candidate.sourceDatabase);\n  candidate.sources = sourceList.filter((entry, index, list) => list.indexOf(entry) === index);\n  candidate.sourceMap = candidate.sourceMap && typeof candidate.sourceMap === 'object' && !Array.isArray(candidate.sourceMap) ? Object.assign({}, candidate.sourceMap) : {};\n  candidate.rawQuery = cleanText(candidate.rawQuery) || params.query;\n  candidate.retrievedAt = cleanText(candidate.retrievedAt) || params.retrievedAt;\n  candidate.batchId = cleanText(candidate.batchId) || params.batchId;\n  candidate.sourceUrl = cleanText(candidate.sourceUrl);\n  candidate.fulltextStatus = '待获取';\n  candidate.abstractEnriched = candidate.abstractEnriched === true;\n  candidate.hasAbstract = candidate.abstractText.length > 0;\n  candidate.abstractStatus = candidate.hasAbstract ? (candidate.abstractEnriched ? 'enriched' : 'available') : 'needs_abstract';\n  candidate.matchedRecordId = null;\n  candidate.matchedReportId = null;\n  candidate.selected = true;\n  candidate.imported = false;\n  if (typeof candidate.dedupeStatus !== 'string' || candidate.dedupeStatus === '') candidate.dedupeStatus = 'new';\n  return candidate;\n}\n\nfunction mergeFields(target, incoming) {\n  const sourceList = Array.isArray(target.sources) ? target.sources.slice() : [];\n  const incomingSources = Array.isArray(incoming.sources) ? incoming.sources : [incoming.sourceDatabase];\n  for (const entry of incomingSources) {\n    if (typeof entry === 'string' && entry && !sourceList.includes(entry)) sourceList.push(entry);\n  }\n  target.sources = sourceList;\n  if (incoming.sourceMap && typeof incoming.sourceMap === 'object') {\n    if (!target.sourceMap || typeof target.sourceMap !== 'object') target.sourceMap = {};\n    for (const key of Object.keys(incoming.sourceMap)) {\n      if (!Object.prototype.hasOwnProperty.call(target.sourceMap, key)) {\n        target.sourceMap[key] = incoming.sourceMap[key];\n      }\n    }\n  }\n  for (const field of ['title', 'authors', 'year', 'doi', 'abstractText', 'journal', 'sourceUrl']) {\n    const currentValue = target[field];\n    const incomingValue = incoming[field];\n    if ((!currentValue || String(currentValue).trim() === '') && incomingValue && String(incomingValue).trim() !== '') {\n      target[field] = incomingValue;\n    }\n  }\n  target.doi = normalizeDoi(target.doi);\n  target.hasAbstract = target.abstractText.length > 0;\n  target.abstractStatus = target.hasAbstract ? (target.abstractEnriched ? 'enriched' : 'available') : 'needs_abstract';\n  if (target.dedupeStatus !== 'doi_conflict_kept') target.dedupeStatus = 'merged_in_batch';\n  return target;\n}\n\nfunction registerCandidate(candidate) {\n  if (candidate.doi) byDoi.set(candidate.doi, candidate);\n  if (candidate.title) {\n    const refKey = buildReferenceKey(candidate.title, candidate.year);\n    const bucket = byRef.get(refKey);\n    if (bucket) {\n      if (!bucket.includes(candidate)) bucket.push(candidate);\n    } else {\n      byRef.set(refKey, [candidate]);\n    }\n  }\n}\n\nfor (const rawCandidate of incomingCandidates) {\n  const candidate = prepareCandidate(rawCandidate);\n  const doi = candidate.doi;\n  const hasTitle = candidate.title.length > 0;\n  const refKey = buildReferenceKey(candidate.title, candidate.year);\n  let target = null;\n  let conflict = false;\n\n  if (doi && byDoi.has(doi)) {\n    target = byDoi.get(doi);\n  } else if (hasTitle) {\n    const bucket = byRef.get(refKey) || [];\n    if (doi) {\n      const sameDoi = bucket.find((entry) => entry.doi === doi);\n      if (sameDoi) {\n        target = sameDoi;\n      } else {\n        const missingDoi = bucket.find((entry) => !entry.doi);\n        if (missingDoi) {\n          target = missingDoi;\n        } else if (bucket.length > 0) {\n          conflict = true;\n          doiConflictCount += 1;\n          for (const entry of bucket) {\n            if (entry.doi && entry.doi !== doi) entry.dedupeStatus = 'doi_conflict_kept';\n          }\n          candidate.dedupeStatus = 'doi_conflict_kept';\n        }\n      }\n    } else if (bucket.length > 0) {\n      target = bucket[0];\n    }\n  }\n\n  if (target) {\n    mergeFields(target, candidate);\n    if (target.doi && !byDoi.has(target.doi)) byDoi.set(target.doi, target);\n    registerCandidate(target);\n  } else {\n    if (!conflict) candidate.dedupeStatus = candidate.dedupeStatus === 'doi_conflict_kept' ? 'doi_conflict_kept' : 'new';\n    finalCandidates.push(candidate);\n    registerCandidate(candidate);\n  }\n}\n\nfor (const candidate of finalCandidates) {\n  candidate.doi = normalizeDoi(candidate.doi);\n  const refKey = buildReferenceKey(candidate.title, candidate.year);\n  candidate.dedupeKey = candidate.doi ? 'doi:' + candidate.doi : 'ref:' + refKey;\n  candidate.candidateId = makeCandidateId(candidate.dedupeKey);\n  candidate.hasAbstract = candidate.abstractText.length > 0;\n  candidate.abstractStatus = candidate.hasAbstract ? (candidate.abstractEnriched ? 'enriched' : 'available') : 'needs_abstract';\n  candidate.selected = true;\n  candidate.imported = false;\n}\n\nconst fetchedCount = incomingCandidates.length;\nconst uniqueCount = finalCandidates.length;\nconst dedupedCount = Math.max(0, fetchedCount - uniqueCount);\n\nreturn [{\n  json: {\n    batchId: params.batchId,\n    query: params.query,\n    queryZh: params.queryZh || '',\n    sourcesRequested: Array.isArray(params.sources) ? params.sources : [],\n    limitPerSource: params.limitPerSource,\n    yearFrom: params.yearFrom,\n    yearTo: params.yearTo,\n    enrichMissingAbstracts: params.enrichMissingAbstracts === true,\n    risProvided: params.risProvided === true,\n    workbenchUrl: params.workbenchUrl,\n    projectId: params.projectId,\n    retrievedAt: params.retrievedAt,\n    sourceReports: sourceReports,\n    candidates: finalCandidates,\n    dedupeSummary: {\n      fetchedCount: fetchedCount,\n      uniqueCount: uniqueCount,\n      dedupedCount: dedupedCount,\n      doiConflictCount: doiConflictCount,\n    },\n  },\n}];"
+      },
+      "id": "50000000-0000-4000-8000-000000000011",
+      "name": "合并与严格去重",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1940,
+        320
+      ],
+      "notes": "按契约严格去重：DOI 相同合并；双方均有非空 DOI 且不同严禁合并并标 doi_conflict_kept；仅一方有 DOI 或双方无 DOI 且标题+年份相同则合并并补全缺失字段；合并 sources/sourceMap 并生成 32 位十六进制 candidateId。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const first = $input.first();\nconst data = first && first.json && typeof first.json === 'object' ? first.json : {};\nconst candidates = Array.isArray(data.candidates) ? data.candidates : [];\nconst sourceReports = Array.isArray(data.sourceReports) ? data.sourceReports : [];\n\nlet totalHits = 0;\nlet fetchedCount = 0;\nfor (const report of sourceReports) {\n  const hits = Number(report && report.totalHits);\n  const fetched = Number(report && report.fetchedCount);\n  if (Number.isFinite(hits) && hits > 0) totalHits += hits;\n  if (Number.isFinite(fetched) && fetched > 0) fetchedCount += fetched;\n}\n\nconst uniqueCount = candidates.length;\nconst dedupedCount = Math.max(0, fetchedCount - uniqueCount);\nlet missingAbstractCount = 0;\nlet existingMatchCount = 0;\nlet enrichedAbstractCount = 0;\nfor (const candidate of candidates) {\n  if (!candidate || typeof candidate !== 'object') {\n    missingAbstractCount += 1;\n    continue;\n  }\n  if (!candidate.abstractText || String(candidate.abstractText).trim() === '') missingAbstractCount += 1;\n  if (candidate.dedupeStatus === 'existing_project_match') existingMatchCount += 1;\n  if (candidate.abstractEnriched === true) enrichedAbstractCount += 1;\n}\nconst screenableCount = Math.max(0, uniqueCount - missingAbstractCount);\n\nconst failedSources = [];\nlet completedSourceCount = 0;\nfor (const report of sourceReports) {\n  if (!report || typeof report !== 'object') continue;\n  if (report.status === 'completed') completedSourceCount += 1;\n  if (report.status === 'failed' && typeof report.source === 'string' && report.source) failedSources.push(report.source);\n}\n\nconst activeSourceReports = sourceReports.filter((report) => report && report.status !== 'skipped');\nlet status = 'completed';\nif (activeSourceReports.length === 0) {\n  status = 'failed';\n} else if (failedSources.length > 0) {\n  status = completedSourceCount > 0 ? 'partial' : 'failed';\n}\n\nlet doiConflictCount = 0;\nif (data.dedupeSummary && Number.isFinite(Number(data.dedupeSummary.doiConflictCount))) {\n  doiConflictCount = Number(data.dedupeSummary.doiConflictCount);\n} else {\n  doiConflictCount = candidates.filter((candidate) => candidate && candidate.dedupeStatus === 'doi_conflict_kept').length;\n}\n\nconst stats = {\n  totalHits: totalHits,\n  fetchedCount: fetchedCount,\n  dedupedCount: dedupedCount,\n  uniqueCount: uniqueCount,\n  newCount: uniqueCount - existingMatchCount,\n  existingMatchCount: existingMatchCount,\n  doiConflictCount: doiConflictCount,\n  missingAbstractCount: missingAbstractCount,\n  enrichedAbstractCount: enrichedAbstractCount,\n  screenableCount: screenableCount,\n  failedSources: failedSources,\n};\n\nconst computedAt = new Date().toISOString().replace(/\\.\\d{3}Z$/, '+00:00');\nconst output = Object.assign({}, data, {\n  status: status,\n  stats: stats,\n  computedAt: computedAt,\n});\nreturn [{ json: output }];"
+      },
+      "id": "50000000-0000-4000-8000-000000000012",
+      "name": "统计汇总",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        320
+      ],
+      "notes": "汇总 totalHits、fetchedCount、dedupedCount、uniqueCount、missingAbstractCount、screenableCount、failedSources 等统计，并根据来源完成情况给出 completed/partial/failed 状态。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const first = $input.first();\nconst data = first && first.json && typeof first.json === 'object' ? first.json : {};\nconst stats = data.stats && typeof data.stats === 'object' ? data.stats : {};\nconst failedSources = Array.isArray(stats.failedSources) ? stats.failedSources : [];\nconst failedText = failedSources.length > 0\n  ? '失败来源：' + failedSources.join('、') + '（详见 sourceReports 中的 errorCode 与 errorMessage）。'\n  : '本次已请求来源均成功返回。';\nconst workbenchBase = typeof data.workbenchUrl === 'string' && data.workbenchUrl\n  ? data.workbenchUrl.replace(/\\/+$/, '')\n  : 'http://127.0.0.1:8765';\nconst missingAbstractCount = Number.isFinite(Number(stats.missingAbstractCount)) ? Number(stats.missingAbstractCount) : 0;\nconst confirmationPrompt = [\n  '检索预览完成（批次 ' + String(data.batchId || '') + '）：共命中 ' + String(stats.totalHits || 0) + ' 条，抓取 ' + String(stats.fetchedCount || 0) + ' 条，去重折叠 ' + String(stats.dedupedCount || 0) + ' 条，唯一候选 ' + String(stats.uniqueCount || 0) + ' 条；其中可初筛 ' + String(stats.screenableCount || 0) + ' 条、缺摘要 ' + String(missingAbstractCount) + ' 条。',\n  failedText,\n  '本工作流仅生成候选预览，不会自动导入任何项目，也不会自动调用付费 LLM，更不会下载受限全文。请人工核对 candidates 后，再在工作台手动确认导入或重跑检索。',\n].join('');\n\nconst workbenchNotes = [];\nif (data.enrichMissingAbstracts === true) {\n  workbenchNotes.push('已勾选 enrichMissingAbstracts：本工作流只记录标记，不会自动逐篇补全摘要；如确需补全，请在工作台检索接口显式开启后执行。');\n} else {\n  workbenchNotes.push('本次未请求缺摘要补全。');\n}\nif (data.risProvided === true) {\n  workbenchNotes.push('检测到 risText 已填写：本工作流只走 OpenAlex/Crossref 公开接口，不解析、不上传也不回显 RIS 原文，请将 RIS 文本交由工作台检索接口处理。');\n} else {\n  workbenchNotes.push('本次未提供 RIS 文本。');\n}\n\nconst output = {\n  workflow: 'ResearchFlow P1 - 多来源文献检索工作流',\n  stage: '人工确认前候选预览',\n  generatedAt: new Date().toISOString().replace(/\\.\\d{3}Z$/, '+00:00'),\n  batchId: data.batchId,\n  query: data.query,\n  queryZh: data.queryZh || '',\n  sourcesRequested: Array.isArray(data.sourcesRequested) ? data.sourcesRequested : [],\n  yearFrom: data.yearFrom,\n  yearTo: data.yearTo,\n  limitPerSource: data.limitPerSource,\n  enrichMissingAbstracts: data.enrichMissingAbstracts === true,\n  risProvided: data.risProvided === true,\n  status: data.status,\n  stats: stats,\n  sourceReports: Array.isArray(data.sourceReports) ? data.sourceReports : [],\n  candidates: Array.isArray(data.candidates) ? data.candidates : [],\n  safety: {\n    manualConfirmationRequired: true,\n    autoImported: false,\n    autoLlmCalled: false,\n    projectMutated: false,\n    paidLlmCalled: false,\n    restrictedFulltextDownloaded: false,\n  },\n  confirmationPrompt: confirmationPrompt,\n  nextSteps: [\n    '1. 人工核对 candidates 的标题、作者、年份、DOI、摘要与 sourceMap，并确认不包含隐私或受限内容。',\n    '2. 如需持久化检索批次与候选，请由人工在工作台调用 POST /api/search/run，并在检索候选面板逐条确认后再执行导入。',\n    '3. 若只需本工作流结果，可复制本节点输出用于人工整理；本工作流不会写入项目、不会修改数据库、不会调用付费 LLM。',\n    '4. 缺摘要补全与 RIS 解析请在工作台检索接口中显式处理，严禁下载受限全文。',\n  ],\n  workbenchGuidance: {\n    workbenchUrl: workbenchBase,\n    projectIdRecorded: data.projectId || '',\n    projectIdNote: 'projectId 仅随输出记录，本工作流不会自动写入或修改项目。',\n    requestPreview: {\n      projectId: data.projectId || '',\n      query: data.query,\n      queryZh: data.queryZh || '',\n      sources: Array.isArray(data.sourcesRequested) ? data.sourcesRequested : [],\n      limitPerSource: data.limitPerSource,\n      yearFrom: data.yearFrom,\n      yearTo: data.yearTo,\n      enrichMissingAbstracts: data.enrichMissingAbstracts === true,\n      hasRisText: data.risProvided === true,\n    },\n    notes: workbenchNotes,\n  },\n};\nreturn [{ json: output }];"
+      },
+      "id": "50000000-0000-4000-8000-000000000013",
+      "name": "输出人工确认提示",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2500,
+        320
+      ],
+      "notes": "输出最终候选预览、统计、失败来源、人工确认提示与工作台人工操作指引；明确不自动导入项目、不自动调用付费 LLM、不下载受限全文、不回显 RIS 原文。"
+    }
+  ],
+  "connections": {
+    "手动触发": {
+      "main": [
+        [
+          {
+            "node": "参数配置",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "参数配置": {
+      "main": [
+        [
+          {
+            "node": "校验检索参数",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "校验检索参数": {
+      "main": [
+        [
+          {
+            "node": "判断是否检索 OpenAlex",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "判断是否检索 Crossref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "判断是否检索 OpenAlex": {
+      "main": [
+        [
+          {
+            "node": "检索 OpenAlex 文献",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "清洗 OpenAlex 文献",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "检索 OpenAlex 文献": {
+      "main": [
+        [
+          {
+            "node": "清洗 OpenAlex 文献",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "清洗 OpenAlex 文献": {
+      "main": [
+        [
+          {
+            "node": "合并两来源结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "判断是否检索 Crossref": {
+      "main": [
+        [
+          {
+            "node": "检索 Crossref 文献",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "清洗 Crossref 文献",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "检索 Crossref 文献": {
+      "main": [
+        [
+          {
+            "node": "清洗 Crossref 文献",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "清洗 Crossref 文献": {
+      "main": [
+        [
+          {
+            "node": "合并两来源结果",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "合并两来源结果": {
+      "main": [
+        [
+          {
+            "node": "合并与严格去重",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "合并与严格去重": {
+      "main": [
+        [
+          {
+            "node": "统计汇总",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "统计汇总": {
+      "main": [
+        [
+          {
+            "node": "输出人工确认提示",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000003",
+  "meta": {
+    "instanceId": "researchflow-local-template"
+  },
+  "pinData": {},
+  "tags": []
+}

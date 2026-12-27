@@ -1,0 +1,4 @@
+analysis_id,study_id,study_label,comparison,outcome,timepoint,measure,yi,sei,source,verified,notes
+demo-md,S001,模拟研究甲,干预A vs 对照B,模拟评分,12周,MD,0,0.2,模拟报告甲表1,yes,模拟数据
+demo-md,S002,模拟研究乙,干预A vs 对照B,模拟评分,12周,MD,0.2,0.2,模拟报告乙表1,yes,模拟数据
+demo-md,S003,模拟研究丙,干预A vs 对照B,模拟评分,12周,MD,0.4,0.2,模拟报告丙表1,yes,模拟数据

@@ -1,0 +1,375 @@
+{
+  "name": "ResearchFlow P0 - 文献初筛工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 参数与幂等重试说明\n- **baseUrl**：默认本机工作台 `http://127.0.0.1:8765`\n- **projectId**：请从工作台「AI 初筛」面板复制并替换 `REPLACE_WITH_PROJECT_ID`\n- **requestId**：默认按当前时间生成新批次 ID；断网或失败续跑时，将其改为原批次字符串即可复用同一任务、跳过已成功条目\n- **mode**：默认 `mock`（确定性模拟，不调用外部网络）；仅在服务端已显式配置并获授权时改为 `live`",
+        "height": 220,
+        "width": 540,
+        "color": 5
+      },
+      "id": "10000000-0000-4000-8000-000000000101",
+      "name": "说明：参数与重试",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        230,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 分流、单条容错与单次汇总说明\n- **检查是否有待处理项**：无 `screen` 待处理项（含 0 条、全缺摘要、全全文复筛、或重跑已完成批次）时，False 分支直达「汇总查询任务」\n- **拆分任务条目 → 仅保留需模型初筛项**：`needs_abstract` 与 `fulltext_review` 在画布上被明确过滤，永不触发模型调用；已 `suggested` 条目续跑时不重复调用\n- **逐篇循环（SplitInBatches v3）**：port 0 (`done`) 仅在循环结束后触发一次并连接「汇总查询任务」（且已开启 `executeOnce: true` 确保只汇总一次）；port 1 (`loop`) 连接「调用单篇初筛」并回环\n- **单条容错**：「调用单篇初筛」已开启 `continueRegularOutput` 与有限重试，单篇失败不中断其余文献",
+        "height": 200,
+        "width": 980,
+        "color": 4
+      },
+      "id": "10000000-0000-4000-8000-000000000102",
+      "name": "说明：分流与循环",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        -60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "10000000-0000-4000-8000-000000000001",
+      "name": "手动触发",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        320
+      ],
+      "notes": "P0 阶段采用本机手动触发，避免后台自动执行模型初筛。"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "20000000-0000-4000-8000-000000000001",
+              "name": "baseUrl",
+              "value": "http://127.0.0.1:8765",
+              "type": "string"
+            },
+            {
+              "id": "20000000-0000-4000-8000-000000000002",
+              "name": "projectId",
+              "value": "REPLACE_WITH_PROJECT_ID",
+              "type": "string"
+            },
+            {
+              "id": "20000000-0000-4000-8000-000000000003",
+              "name": "requestId",
+              "value": "={{ \"req-\" + $now.toFormat(\"yyyyMMdd-HHmmss-SSS\") }}",
+              "type": "string"
+            },
+            {
+              "id": "20000000-0000-4000-8000-000000000004",
+              "name": "mode",
+              "value": "mock",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10000000-0000-4000-8000-000000000002",
+      "name": "设置运行参数",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        320
+      ],
+      "notes": "集中配置本机服务地址、占位 projectId、动态 requestId 与默认 mock 模式。重试同一批次时将 requestId 改为原值即可。"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.baseUrl.replace(/\\/+$/, '') + '/api/workflows/screen' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ projectId: $json.projectId, requestId: $json.requestId, mode: $json.mode }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "10000000-0000-4000-8000-000000000003",
+      "name": "创建初筛任务",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        320
+      ],
+      "notes": "调用服务端创建或幂等复用初筛任务。服务端负责快照、路由分流（screen / needs_abstract / fulltext_review）与计数。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "20000000-0000-4000-8000-000000000005",
+              "leftValue": "={{ Array.isArray($json.items) && $json.items.some((item) => item && item.route === 'screen' && item.status !== 'suggested') }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "10000000-0000-4000-8000-000000000004",
+      "name": "检查是否有待处理项",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        320
+      ],
+      "notes": "判断是否存在 route=screen 且 status!=suggested 的条目。True 进入拆分与逐篇循环；False（0 条、全缺摘要、全全文复筛或已全部完成）直达汇总查询任务。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const task = $input.first().json;\nconst baseUrl = $('设置运行参数').first().json.baseUrl;\nconst taskId = task.taskId;\nconst items = Array.isArray(task.items) ? task.items : [];\n\nreturn items.map((item) => ({\n  json: {\n    baseUrl,\n    taskId,\n    itemId: item.itemId,\n    recordId: item.recordId,\n    reportId: item.reportId,\n    route: item.route,\n    status: item.status,\n  },\n}));"
+      },
+      "id": "10000000-0000-4000-8000-000000000005",
+      "name": "拆分任务条目",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        200
+      ],
+      "notes": "将任务返回中的 items 拆分为逐条记录，并透传 baseUrl 与 taskId，保留 route 与 status 供下一步明确过滤展示。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "20000000-0000-4000-8000-000000000006",
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "screen",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "20000000-0000-4000-8000-000000000007",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "suggested",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "10000000-0000-4000-8000-000000000006",
+      "name": "仅保留需模型初筛项",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        200
+      ],
+      "notes": "明确过滤掉 needs_abstract（缺摘要）、fulltext_review（全文复筛）与已完成的 suggested 条目，确保永不误调模型且支持幂等续跑。"
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "10000000-0000-4000-8000-000000000007",
+      "name": "逐篇循环",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1580,
+        200
+      ],
+      "notes": "按 batchSize=1 逐篇处理。SplitInBatches v3 输出端口：index 0 (done) 连接汇总查询任务，index 1 (loop) 连接调用单篇初筛并回环。"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.baseUrl.replace(/\\/+$/, '') + '/api/tasks/' + $json.taskId + '/items/' + $json.itemId + '/process' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "10000000-0000-4000-8000-000000000008",
+      "name": "调用单篇初筛",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1660,
+        460
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "按任务与条目 ID 调用单篇处理接口（不传摘要全文）。模型重试由后端 llm.py 统一负责，此处关闭 n8n 二次重试避免对 HTTP 200 业务失败或 409 重复触发；已启用 continueRegularOutput 确保单篇失败仍回到循环继续处理其余文献。"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('设置运行参数').first().json.baseUrl.replace(/\\/+$/, '') + '/api/tasks/' + $('创建初筛任务').first().json.taskId }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "10000000-0000-4000-8000-000000000009",
+      "name": "汇总查询任务",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1960,
+        320
+      ],
+      "executeOnce": true,
+      "notes": "任务结束时查询一次完整任务详情与 counts（含 needsAbstract、fulltextReview、suggested、failed、skipped）。已启用 executeOnce 确保只汇总一次。"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "手动触发": {
+      "main": [
+        [
+          {
+            "node": "设置运行参数",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "设置运行参数": {
+      "main": [
+        [
+          {
+            "node": "创建初筛任务",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "创建初筛任务": {
+      "main": [
+        [
+          {
+            "node": "检查是否有待处理项",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "检查是否有待处理项": {
+      "main": [
+        [
+          {
+            "node": "拆分任务条目",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "汇总查询任务",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "拆分任务条目": {
+      "main": [
+        [
+          {
+            "node": "仅保留需模型初筛项",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "仅保留需模型初筛项": {
+      "main": [
+        [
+          {
+            "node": "逐篇循环",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "逐篇循环": {
+      "main": [
+        [
+          {
+            "node": "汇总查询任务",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "调用单篇初筛",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调用单篇初筛": {
+      "main": [
+        [
+          {
+            "node": "逐篇循环",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000001",
+  "meta": {
+    "instanceId": "researchflow-local-template"
+  },
+  "tags": []
+}

@@ -1,0 +1,442 @@
+{
+  "id": "rfP25RagQuery004",
+  "name": "ResearchFlow P2.5 - RAG 查询编排工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Webhook 鉴权、参数校验与隐私红线\n- **入口**：`POST /webhook/researchflow-rag-query`，`responseMode: responseNode`，由下游 Respond 节点返回 401/400/200/502 JSON\n- **环境变量**：启动 n8n 前必须设置 `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` 与 `RESEARCHFLOW_WEBHOOK_TOKEN`\n- **恒定时间校验**：节点从 `$env.RESEARCHFLOW_WEBHOOK_TOKEN` 读取令牌，与请求头 `x-researchflow-token`（大小写不敏感）做纯 JS 恒定时间逐字符 XOR 比对；工作流 JSON 绝不硬编码令牌或 API Key\n- **SSRF 白名单**：`workbenchUrl` 仅允许 `http://127.0.0.1:<port>` 或 `http://localhost:<port>`，拒绝公网域名、https、file://、路径、查询串与认证信息\n- **参数校验**：`projectId` 32 位小写 hex、`requestId` 安全字符集、`query` 非空且 ≤1000 字符、`topK` 1..20、`searchMode`/`rerankerMode`/`answerMode` 白名单；`answerMode=live` 必须同时传 `confirmedLive: true` 否则返回 400",
+        "height": 240,
+        "width": 900,
+        "color": 5
+      },
+      "id": "80000000-0000-4000-8000-000000000101",
+      "name": "说明：鉴权、SSRF 与隐私红线",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 只做编排、不重复实现 RAG 算法\n- **核心原则**：n8n 仅负责流程编排与鉴权，查询理解、检索、重排序、回答生成与引用核验**全部委派给 Python 后端**（query-analyze → search → ask），Code 节点不实现任何 RAG 算法\n- **查询分析**：`POST {{ workbenchUrl }}/api/projects/{{ projectId }}/knowledge/query-analyze`，只透传 `query`/`requestId`/`useExpansion`，失败不阻断后续检索\n- **检索与重排序**：`POST {{ workbenchUrl }}/api/projects/{{ projectId }}/knowledge/search`，透传 `query`/`topK`/`searchMode`/`rerankerMode`/`useExpansion`/`candidateK`\n- **汇总候选ID**：仅抽取 `evidenceCount`/`chunkIds`/`topScore`/`insufficientHint` 等非敏感统计，**丢弃检索返回的原文正文切片，避免进入执行日志**\n- **n8n 2.50.18 容错**：全部 HTTP Request 节点固定 `retryOnFail: false`、`onError: continueRegularOutput`，规避 HTTP 200 含 `error` 字段触发重复请求；请求头 `X-ResearchFlow-Token` 只从 `$env.RESEARCHFLOW_WEBHOOK_TOKEN` 读取",
+        "height": 250,
+        "width": 1120,
+        "color": 4
+      },
+      "id": "80000000-0000-4000-8000-000000000102",
+      "name": "说明：编排链路与后端委派",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 条件分支、拒答与脱敏返回\n- **是否调用回答生成**：仅当检索成功、存在候选切片 ID 且参数合法时调用 `POST {{ workbenchUrl }}/api/projects/{{ projectId }}/knowledge/ask`；否则直接构造拒答响应（`insufficientEvidence: true`）\n- **真实回答**：`answerMode=live` 已在前置校验强制 `confirmedLive: true`；回答生成与引用核验全部由 Python 后端完成，n8n 不拼提示词、不调用模型、不保存 API Key\n- **脱敏汇总**：最终只返回非敏感状态、阶段耗时 `stages`/`timingsMs`、`insufficientEvidence`、`citationCount`、`rejectedCitations`、`cacheHit` 与最终回答/声明/引用元数据；**剥离原始引文长文本、切片正文、API Key 与任何环境变量**\n- **异常状态**：检索或回答请求失败返回 502 JSON 与固定 `errorCode`，不回显服务器原始异常文本",
+        "height": 240,
+        "width": 980,
+        "color": 6
+      },
+      "id": "80000000-0000-4000-8000-000000000103",
+      "name": "说明：条件分支与脱敏汇总",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2180,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "researchflow-rag-query",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "80000000-0000-4000-8000-000000000001",
+      "webhookId": "80000000-0000-4000-8000-000000000001",
+      "name": "Webhook 触发",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        340
+      ],
+      "notes": "接收本机 Python 工作台发起的 POST /webhook/researchflow-rag-query；responseMode=responseNode 由下游 Respond 节点决定 401/400/200/502 状态码与 JSON 响应体。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst loopbackUrlRe = /^http:\\/\\/(127\\.0\\.0\\.1|localhost):[1-9]\\d{0,4}$/;\nconst requestIdRe = /^[A-Za-z0-9_-]{1,64}$/;\nconst searchModes = ['hybrid', 'vector', 'keyword'];\nconst rerankerModes = ['heuristic', 'none', 'cross_encoder'];\nconst answerModes = ['extractive', 'mock', 'live'];\nconst responseStyles = ['quick', 'evidence', 'synthesis'];\n\nfunction deny(statusCode, errorCode, reason) {\n  return [{\n    json: {\n      allowed: false,\n      statusCode,\n      errorCode,\n      reason,\n      requestId: '',\n      projectId: '',\n      workbenchUrl: '',\n      query: '',\n      topK: 5,\n      searchMode: 'hybrid',\n      rerankerMode: 'heuristic',\n      useExpansion: true,\n      candidateK: 20,\n      answerMode: 'extractive',\n      confirmedLive: false,\n      responseStyle: 'evidence',\n    },\n  }];\n}\n\nfunction denyAuth(reason) {\n  return deny(401, 'UNAUTHORIZED', reason);\n}\n\nfunction denyRequest(reason) {\n  return deny(400, 'INVALID_REQUEST', reason);\n}\n\nfunction getHeaderCaseInsensitive(headers, targetName) {\n  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) {\n    return '';\n  }\n  const target = targetName.toLowerCase();\n  for (const key of Object.keys(headers)) {\n    if (key.toLowerCase() === target) {\n      const value = headers[key];\n      return typeof value === 'string' ? value : '';\n    }\n  }\n  return '';\n}\n\nfunction constantTimeEqual(a, b) {\n  if (typeof a !== 'string' || typeof b !== 'string') {\n    return false;\n  }\n  const maxLen = Math.max(a.length, b.length);\n  let diff = a.length ^ b.length;\n  for (let i = 0; i < maxLen; i += 1) {\n    const ca = i < a.length ? a.charCodeAt(i) : 0;\n    const cb = i < b.length ? b.charCodeAt(i) : 0;\n    diff |= ca ^ cb;\n  }\n  return diff === 0;\n}\n\nlet expectedToken = '';\ntry {\n  if (typeof $env === 'object' && $env !== null) {\n    const rawToken = $env.RESEARCHFLOW_WEBHOOK_TOKEN;\n    expectedToken = typeof rawToken === 'string' ? rawToken : '';\n  }\n} catch {\n  return denyAuth('env_access_blocked');\n}\n\nif (expectedToken.length === 0 || expectedToken.trim().length === 0) {\n  return denyAuth('missing_server_token');\n}\n\nconst firstItem = $input.first();\nconst incoming = firstItem && firstItem.json && typeof firstItem.json === 'object' ? firstItem.json : {};\nconst providedToken = getHeaderCaseInsensitive(incoming.headers, 'x-researchflow-token');\nif (providedToken.length === 0) {\n  return denyAuth('missing_request_token');\n}\n\nif (!constantTimeEqual(expectedToken, providedToken)) {\n  return denyAuth('invalid_token');\n}\n\nconst body = incoming.body && typeof incoming.body === 'object' && !Array.isArray(incoming.body)\n  ? incoming.body\n  : {};\n\nconst projectId = typeof body.projectId === 'string' ? body.projectId : '';\nif (!hex32Re.test(projectId)) {\n  return denyRequest('invalid_project_id');\n}\n\nconst workbenchUrl = typeof body.workbenchUrl === 'string' ? body.workbenchUrl : '';\nif (!loopbackUrlRe.test(workbenchUrl)) {\n  return denyRequest('invalid_workbench_url');\n}\nconst port = Number(workbenchUrl.slice(workbenchUrl.lastIndexOf(':') + 1));\nif (!Number.isInteger(port) || port < 1 || port > 65535) {\n  return denyRequest('invalid_workbench_url');\n}\n\nconst requestId = typeof body.requestId === 'string' ? body.requestId : '';\nif (!requestIdRe.test(requestId)) {\n  return denyRequest('invalid_request_id');\n}\n\nconst rawQuery = typeof body.query === 'string' ? body.query : '';\nconst query = rawQuery.trim();\nif (query.length === 0 || rawQuery.length > 1000 || query.length > 1000) {\n  return denyRequest('invalid_query');\n}\n\nlet topK = 5;\nif (body.topK !== undefined && body.topK !== null) {\n  if (typeof body.topK !== 'number' || !Number.isInteger(body.topK) || body.topK < 1 || body.topK > 20) {\n    return denyRequest('invalid_top_k');\n  }\n  topK = body.topK;\n}\n\nlet searchMode = 'hybrid';\nif (body.searchMode !== undefined && body.searchMode !== null) {\n  if (typeof body.searchMode !== 'string' || searchModes.indexOf(body.searchMode) < 0) {\n    return denyRequest('invalid_search_mode');\n  }\n  searchMode = body.searchMode;\n}\n\nlet rerankerMode = 'heuristic';\nif (body.rerankerMode !== undefined && body.rerankerMode !== null) {\n  if (typeof body.rerankerMode !== 'string' || rerankerModes.indexOf(body.rerankerMode) < 0) {\n    return denyRequest('invalid_reranker_mode');\n  }\n  rerankerMode = body.rerankerMode;\n}\n\nlet answerMode = 'extractive';\nif (body.answerMode !== undefined && body.answerMode !== null) {\n  if (typeof body.answerMode !== 'string' || answerModes.indexOf(body.answerMode) < 0) {\n    return denyRequest('invalid_answer_mode');\n  }\n  answerMode = body.answerMode;\n}\nconst confirmedLive = body.confirmedLive === true;\nif (answerMode === 'live' && confirmedLive !== true) {\n  return denyRequest('live_confirmation_required');\n}\n\nlet useExpansion = true;\nif (body.useExpansion !== undefined && body.useExpansion !== null) {\n  if (typeof body.useExpansion !== 'boolean') {\n    return denyRequest('invalid_use_expansion');\n  }\n  useExpansion = body.useExpansion;\n}\n\nlet candidateK = 20;\nif (body.candidateK !== undefined && body.candidateK !== null) {\n  if (typeof body.candidateK !== 'number' || !Number.isInteger(body.candidateK) || body.candidateK < 5 || body.candidateK > 50) {\n    return denyRequest('invalid_candidate_k');\n  }\n  candidateK = body.candidateK;\n}\n\nlet responseStyle = 'evidence';\nif (body.responseStyle !== undefined && body.responseStyle !== null) {\n  if (typeof body.responseStyle !== 'string' || responseStyles.indexOf(body.responseStyle) < 0) {\n    return denyRequest('invalid_response_style');\n  }\n  responseStyle = body.responseStyle;\n}\n\nreturn [{\n  json: {\n    allowed: true,\n    statusCode: 200,\n    errorCode: '',\n    reason: 'ok',\n    requestId,\n    projectId,\n    workbenchUrl,\n    query,\n    topK,\n    searchMode,\n    rerankerMode,\n    useExpansion,\n    candidateK,\n    answerMode,\n    confirmedLive: answerMode === 'live' && confirmedLive === true,\n    responseStyle,\n  },\n}];\n"
+      },
+      "id": "80000000-0000-4000-8000-000000000002",
+      "name": "鉴权与参数校验",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        340
+      ],
+      "notes": "恒定时间比对 x-researchflow-token 与 $env.RESEARCHFLOW_WEBHOOK_TOKEN；校验 projectId 32 位 hex、requestId 安全字符集、query 非空且不超过 1000 字符、topK 1..20、searchMode/rerankerMode/answerMode/responseStyle、candidateK 5..50、useExpansion 布尔与 live 必须 confirmedLive===true；校验 workbenchUrl 仅为本机回环 http 地址；输出严格白名单字段并丢弃未知敏感字段。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "90000000-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.allowed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "80000000-0000-4000-8000-000000000003",
+      "name": "是否通过校验",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        340
+      ],
+      "notes": "allowed === true 进入查询分析、检索与回答编排；False 进入「返回鉴权或参数错误」，按 statusCode 返回 401 或 400 JSON 后终止，不调用任何内部接口。"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: false, errorCode: $json.errorCode, reason: $json.reason }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "id": "80000000-0000-4000-8000-000000000004",
+      "name": "返回鉴权或参数错误",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        560
+      ],
+      "notes": "鉴权失败返回 401（errorCode=UNAUTHORIZED），参数校验失败返回 400（errorCode=INVALID_REQUEST）；响应体仅包含 accepted/errorCode/reason，不回显令牌、请求正文或内部异常。"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.workbenchUrl + '/api/projects/' + $json.projectId + '/knowledge/query-analyze' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ResearchFlow-Token",
+              "value": "={{ $env.RESEARCHFLOW_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $json.query, requestId: $json.requestId, useExpansion: $json.useExpansion }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "80000000-0000-4000-8000-000000000005",
+      "name": "调用查询分析",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        340
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "调用本机 POST /api/projects/{projectId}/knowledge/query-analyze 由 Python 后端完成查询理解与术语扩展；n8n 不实现查询理解算法。retryOnFail: false、onError: continueRegularOutput，分析失败不阻断检索。"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('鉴权与参数校验').first().json.workbenchUrl + '/api/projects/' + $('鉴权与参数校验').first().json.projectId + '/knowledge/search' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ResearchFlow-Token",
+              "value": "={{ $env.RESEARCHFLOW_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $('鉴权与参数校验').first().json.query, topK: $('鉴权与参数校验').first().json.topK, searchMode: $('鉴权与参数校验').first().json.searchMode, rerankerMode: $('鉴权与参数校验').first().json.rerankerMode, useExpansion: $('鉴权与参数校验').first().json.useExpansion, candidateK: $('鉴权与参数校验').first().json.candidateK }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "80000000-0000-4000-8000-000000000006",
+      "name": "调用检索与重排序",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        340
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "调用本机 POST /api/projects/{projectId}/knowledge/search 由 Python 后端完成混合检索、查询扩展与重排序；请求体只传 query/topK/searchMode/rerankerMode/useExpansion/candidateK。retryOnFail: false、onError: continueRegularOutput。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst chunkIdRe = /^[a-f0-9]{32}$/;\nconst errorCodeRe = /^[A-Z0-9_]{1,64}$/;\nconst intentRe = /^[a-z_]{1,32}$/;\nconst stageKeys = ['query_understanding', 'retrieval', 'reranking', 'sufficiency_check', 'generation', 'citation_verification', 'total'];\n\nfunction asObject(value) {\n  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};\n}\n\nfunction sanitizeErrorCode(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const candidate = value.trim().toUpperCase();\n  return errorCodeRe.test(candidate) ? candidate : '';\n}\n\nlet auth = {};\ntry {\n  const firstAuth = $('鉴权与参数校验').first();\n  auth = asObject(firstAuth && firstAuth.json);\n} catch (e) {\n  auth = {};\n}\n\nlet qa = {};\ntry {\n  const firstAnalysis = $('调用查询分析').first();\n  qa = asObject(firstAnalysis && firstAnalysis.json);\n} catch (e) {\n  qa = {};\n}\n\nconst firstInput = $input.first();\nconst search = asObject(firstInput && firstInput.json);\n\nconst qaErrorCode = sanitizeErrorCode(qa.code) || sanitizeErrorCode(qa.errorCode);\nconst queryAnalysisFailed = Boolean(qa.error) || Boolean(qaErrorCode);\nconst intents = Array.isArray(qa.intents)\n  ? qa.intents.filter((item) => typeof item === 'string' && intentRe.test(item)).slice(0, 8)\n  : [];\nconst language = typeof qa.language === 'string' && ['zh', 'en', 'mixed'].indexOf(qa.language) >= 0 ? qa.language : '';\nconst countOf = (value) => (Array.isArray(value) ? Math.min(value.length, 999) : 0);\nconst queryAnalysis = {\n  available: !queryAnalysisFailed && Object.keys(qa).length > 0,\n  language,\n  intents,\n  abbreviationCount: countOf(qa.abbreviations),\n  numericTokenCount: countOf(qa.numericTokens),\n  expandedTermCount: countOf(qa.expandedTerms),\n  mentionedFileCount: countOf(qa.mentionedFiles),\n};\n\nconst searchErrorCode = sanitizeErrorCode(search.code) || sanitizeErrorCode(search.errorCode);\nconst searchFailed = Boolean(search.error) || Boolean(searchErrorCode);\nconst searchFailedCode = searchFailed ? (searchErrorCode || 'SEARCH_REQUEST_FAILED') : '';\n\nconst hasChunksArray = Array.isArray(search.chunks);\nconst chunks = hasChunksArray ? search.chunks : [];\nconst rawEvidenceCount = Number(search.evidenceCount);\n\nconst chunkIds = [];\nconst seen = Object.create(null);\nlet validChunkCount = 0;\nlet topScore = Number(search.topScore);\nif (!Number.isFinite(topScore) || topScore < 0) {\n  topScore = 0;\n}\nfor (const chunk of chunks) {\n  if (!chunk || typeof chunk !== 'object' || Array.isArray(chunk)) {\n    continue;\n  }\n  const id = typeof chunk.chunkId === 'string' && chunkIdRe.test(chunk.chunkId) ? chunk.chunkId : '';\n  if (!id) {\n    continue;\n  }\n  if (!seen[id]) {\n    seen[id] = true;\n    validChunkCount += 1;\n    if (chunkIds.length < 50) {\n      chunkIds.push(id);\n    }\n  }\n  const rerankScore = Number(chunk.rerankScore);\n  const baseScore = Number(chunk.score);\n  const score = Number.isFinite(rerankScore) ? rerankScore : (Number.isFinite(baseScore) ? baseScore : 0);\n  if (score > topScore) {\n    topScore = score;\n  }\n}\nlet evidenceCount = hasChunksArray\n  ? validChunkCount\n  : (Number.isInteger(rawEvidenceCount) && rawEvidenceCount >= 0 ? Math.min(rawEvidenceCount, 999) : 0);\nif (searchFailed) {\n  evidenceCount = 0;\n  chunkIds.length = 0;\n  topScore = 0;\n}\ntopScore = Math.max(0, Math.round(topScore * 1000000) / 1000000);\n\nlet insufficientHint = false;\nif (typeof search.insufficientHint === 'boolean') {\n  insufficientHint = search.insufficientHint;\n} else if (typeof search.insufficientEvidence === 'boolean') {\n  insufficientHint = search.insufficientEvidence;\n} else if (typeof search.evidenceSufficient === 'boolean') {\n  insufficientHint = !search.evidenceSufficient;\n} else {\n  insufficientHint = evidenceCount === 0;\n}\nif (searchFailed) {\n  insufficientHint = true;\n}\n\nconst searchTimingsMs = {};\nconst rawTimings = asObject(search.timingsMs);\nfor (const key of stageKeys) {\n  const value = Number(rawTimings[key]);\n  if (Number.isFinite(value) && value >= 0) {\n    searchTimingsMs[key] = Math.round(value);\n  }\n}\n\nconst projectId = typeof auth.projectId === 'string' && hex32Re.test(auth.projectId) ? auth.projectId : '';\nconst workbenchUrl = typeof auth.workbenchUrl === 'string' ? auth.workbenchUrl : '';\nconst requestId = typeof auth.requestId === 'string' ? auth.requestId : '';\nconst shouldAsk = !searchFailed && evidenceCount > 0 && chunkIds.length > 0 && auth.allowed === true;\n\nreturn [{\n  json: {\n    requestId,\n    projectId,\n    workbenchUrl,\n    evidenceCount,\n    chunkIds,\n    topScore,\n    insufficientHint,\n    searchFailed,\n    searchErrorCode: searchFailedCode,\n    searchTimingsMs,\n    queryAnalysis,\n    queryAnalysisFailed,\n    shouldAsk,\n  },\n}];\n"
+      },
+      "id": "80000000-0000-4000-8000-000000000007",
+      "name": "汇总候选ID与证据充分性判断",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        340
+      ],
+      "notes": "从检索响应只抽取 evidenceCount、chunkIds、topScore、insufficientHint 与固定错误码等非敏感统计，严格丢弃 chunks 中的原文正文、切片文本与任何未知字段；同时把查询分析结果压缩为语言/意图/计数摘要，供是否调用回答生成分支使用。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "90000000-0000-4000-8000-000000000002",
+              "leftValue": "={{ $json.shouldAsk }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "80000000-0000-4000-8000-000000000008",
+      "name": "是否调用回答生成",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        340
+      ],
+      "notes": "shouldAsk === true（检索成功且存在候选 chunkId 且参数合法）走 True 分支调用 Python 后端回答与引用核验；否则走 False 分支直达「脱敏汇总与返回响应」，由 Code 节点构造本地拒答响应。"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.workbenchUrl + '/api/projects/' + $json.projectId + '/knowledge/ask' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ResearchFlow-Token",
+              "value": "={{ $env.RESEARCHFLOW_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $('鉴权与参数校验').first().json.query, topK: $('鉴权与参数校验').first().json.topK, searchMode: $('鉴权与参数校验').first().json.searchMode, rerankerMode: $('鉴权与参数校验').first().json.rerankerMode, useExpansion: $('鉴权与参数校验').first().json.useExpansion, candidateK: $('鉴权与参数校验').first().json.candidateK, answerMode: $('鉴权与参数校验').first().json.answerMode, confirmedLive: $('鉴权与参数校验').first().json.confirmedLive, responseStyle: $('鉴权与参数校验').first().json.responseStyle }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "80000000-0000-4000-8000-000000000009",
+      "name": "调用 RAG 回答与引用核验",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1820,
+        340
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "调用本机 POST /api/projects/{projectId}/knowledge/ask，由 Python 后端完成证据判定、回答生成、引用定位与数值核验；n8n 不拼提示词、不调用模型、不保存任何 API Key。live 模式仅在前置校验 confirmedLive===true 时才会到达此节点。retryOnFail: false、onError: continueRegularOutput、超时 120000ms。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst chunkIdRe = /^[a-f0-9]{32}$/;\nconst errorCodeRe = /^[A-Z0-9_]{1,64}$/;\nconst evidenceIdRe = /^E\\d{1,3}$/;\nconst stageKeyRe = /^[a-z_]{1,48}$/;\nconst stageKeys = ['query_understanding', 'retrieval', 'reranking', 'sufficiency_check', 'generation', 'citation_verification', 'total'];\nconst searchModes = ['hybrid', 'vector', 'keyword', 'vector+keyword'];\nconst rerankerModes = ['none', 'heuristic', 'cross_encoder'];\nconst answerModes = ['extractive', 'mock', 'live'];\nconst responseStyles = ['quick', 'evidence', 'synthesis'];\nconst REFUSAL_MESSAGE = '当前项目已索引的原文中未找到足够依据回答该问题，请补充或重新索引相关文献，或调整检索关键词后再试。';\n\nfunction asObject(value) {\n  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};\n}\n\nfunction sanitizeErrorCode(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const candidate = value.trim().toUpperCase();\n  return errorCodeRe.test(candidate) ? candidate : '';\n}\n\nfunction pickString(value, maxLen) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  return value.length > maxLen ? value.slice(0, maxLen) : value;\n}\n\nfunction pickEnum(value, allowed, fallback) {\n  if (typeof value === 'string' && allowed.indexOf(value) >= 0) {\n    return value;\n  }\n  return fallback || '';\n}\n\nfunction nonNegInt(value, fallback) {\n  const num = Number(value);\n  return Number.isInteger(num) && num >= 0 ? num : fallback;\n}\n\nfunction sanitizeStringList(value, maxItems, maxLen) {\n  if (!Array.isArray(value)) {\n    return [];\n  }\n  const out = [];\n  for (const item of value.slice(0, maxItems)) {\n    if (typeof item !== 'string') {\n      continue;\n    }\n    const text = pickString(item.trim(), maxLen);\n    if (text) {\n      out.push(text);\n    }\n  }\n  return out;\n}\n\nfunction sanitizeStages(raw) {\n  const out = [];\n  const pushStage = (name, ms) => {\n    if (typeof name !== 'string' || !stageKeyRe.test(name)) {\n      return;\n    }\n    const num = Number(ms);\n    if (!Number.isFinite(num) || num < 0 || out.length >= 12) {\n      return;\n    }\n    out.push({ stage: name, durationMs: Math.round(num) });\n  };\n  if (Array.isArray(raw)) {\n    for (const item of raw.slice(0, 12)) {\n      const obj = asObject(item);\n      if (Object.keys(obj).length === 0) {\n        continue;\n      }\n      const name = obj.stage || obj.name || obj.step || '';\n      const rawMs = obj.durationMs !== undefined ? obj.durationMs\n        : (obj.ms !== undefined ? obj.ms : (obj.elapsedMs !== undefined ? obj.elapsedMs : obj.duration));\n      pushStage(name, rawMs);\n    }\n  } else if (raw && typeof raw === 'object') {\n    for (const key of Object.keys(raw).slice(0, 12)) {\n      pushStage(key, raw[key]);\n    }\n  }\n  return out;\n}\n\nfunction sanitizeTimings(raw) {\n  const out = {};\n  const obj = asObject(raw);\n  for (const key of stageKeys) {\n    const num = Number(obj[key]);\n    if (Number.isFinite(num) && num >= 0) {\n      out[key] = Math.round(num);\n    }\n  }\n  return out;\n}\n\nfunction sanitizeClaims(raw) {\n  if (!Array.isArray(raw)) {\n    return [];\n  }\n  const out = [];\n  for (const item of raw.slice(0, 20)) {\n    const obj = asObject(item);\n    if (Object.keys(obj).length === 0) {\n      continue;\n    }\n    const text = pickString(obj.text, 2000);\n    if (!text) {\n      continue;\n    }\n    const evidenceIds = Array.isArray(obj.evidenceIds)\n      ? obj.evidenceIds.filter((id) => typeof id === 'string' && evidenceIdRe.test(id)).slice(0, 20)\n      : [];\n    out.push({\n      text,\n      evidenceIds,\n      supported: obj.supported === true,\n      numericVerified: obj.numericVerified === true,\n      unverifiedValues: sanitizeStringList(obj.unverifiedValues, 10, 64),\n    });\n  }\n  return out;\n}\n\nfunction sanitizeCitations(raw) {\n  if (!Array.isArray(raw)) {\n    return [];\n  }\n  const out = [];\n  for (const item of raw.slice(0, 30)) {\n    const obj = asObject(item);\n    if (Object.keys(obj).length === 0) {\n      continue;\n    }\n    const rawUrl = pickString(obj.openUrl, 500);\n    out.push({\n      evidenceId: typeof obj.evidenceId === 'string' && evidenceIdRe.test(obj.evidenceId) ? obj.evidenceId : '',\n      chunkId: typeof obj.chunkId === 'string' && chunkIdRe.test(obj.chunkId) ? obj.chunkId : '',\n      documentId: typeof obj.documentId === 'string' && hex32Re.test(obj.documentId) ? obj.documentId : '',\n      reportId: typeof obj.reportId === 'string' && hex32Re.test(obj.reportId) ? obj.reportId : '',\n      title: pickString(obj.title, 300),\n      filename: pickString(obj.filename, 300),\n      pageNumber: nonNegInt(obj.pageNumber, 0),\n      doi: pickString(obj.doi, 200),\n      openUrl: /^https?:\\/\\//i.test(rawUrl) ? rawUrl : '',\n      supported: obj.supported === true,\n      quoteLocatable: obj.quoteLocatable === true,\n      claimSupported: obj.claimSupported === true,\n      numericVerified: obj.numericVerified === true,\n      unverifiedValues: sanitizeStringList(obj.unverifiedValues, 10, 64),\n    });\n  }\n  return out;\n}\n\nfunction sanitizeComparisonTable(raw) {\n  if (!Array.isArray(raw)) {\n    return [];\n  }\n  const rows = [];\n  for (const item of raw.slice(0, 12)) {\n    const obj = asObject(item);\n    const row = {};\n    for (const key of Object.keys(obj).slice(0, 12)) {\n      if (!/^[A-Za-z0-9_]{1,48}$/.test(key) || /quote|text|content|raw|secret|token|key/i.test(key)) {\n        continue;\n      }\n      const value = obj[key];\n      if (typeof value === 'string') {\n        row[key] = pickString(value, 500);\n      } else if (typeof value === 'number' && Number.isFinite(value)) {\n        row[key] = value;\n      } else if (typeof value === 'boolean') {\n        row[key] = value;\n      }\n    }\n    if (Object.keys(row).length > 0) {\n      rows.push(row);\n    }\n  }\n  return rows;\n}\n\nlet summary = {};\ntry {\n  const firstSummary = $('汇总候选ID与证据充分性判断').first();\n  summary = asObject(firstSummary && firstSummary.json);\n} catch (e) {\n  summary = {};\n}\n\nlet auth = {};\ntry {\n  const firstAuth = $('鉴权与参数校验').first();\n  auth = asObject(firstAuth && firstAuth.json);\n} catch (e) {\n  auth = {};\n}\n\nconst rawFirst = $input.first();\nconst raw = asObject(rawFirst && rawFirst.json);\n\nconst requestId = typeof summary.requestId === 'string'\n  ? summary.requestId\n  : (typeof auth.requestId === 'string' ? auth.requestId : '');\nconst projectId = typeof summary.projectId === 'string' && hex32Re.test(summary.projectId)\n  ? summary.projectId\n  : (typeof auth.projectId === 'string' && hex32Re.test(auth.projectId) ? auth.projectId : '');\nconst rawAnalysis = asObject(summary.queryAnalysis);\nconst queryAnalysis = {\n  available: rawAnalysis.available === true,\n  language: pickString(rawAnalysis.language, 16),\n  intents: sanitizeStringList(rawAnalysis.intents, 8, 32),\n  abbreviationCount: nonNegInt(rawAnalysis.abbreviationCount, 0),\n  numericTokenCount: nonNegInt(rawAnalysis.numericTokenCount, 0),\n  expandedTermCount: nonNegInt(rawAnalysis.expandedTermCount, 0),\n  mentionedFileCount: nonNegInt(rawAnalysis.mentionedFileCount, 0),\n};\nconst responseStyle = pickEnum(\n  auth.responseStyle,\n  responseStyles,\n  'evidence',\n);\n\nfunction buildErrorResponse(httpStatus, errorCode) {\n  return {\n    httpStatus,\n    response: {\n      ok: false,\n      status: 'error',\n      errorCode,\n      requestId,\n      projectId,\n      insufficientEvidence: false,\n      answer: '',\n      claims: [],\n      citations: [],\n      citationCount: 0,\n      rejectedCitations: 0,\n      cacheHit: false,\n      stages: [],\n      timingsMs: {},\n      queryAnalysis,\n    },\n  };\n}\n\nif (summary.searchFailed === true) {\n  return [{\n    json: buildErrorResponse(502, sanitizeErrorCode(summary.searchErrorCode) || 'SEARCH_REQUEST_FAILED'),\n  }];\n}\n\nif (summary.shouldAsk !== true) {\n  const timingsMs = sanitizeTimings(summary.searchTimingsMs);\n  return [{\n    json: {\n      httpStatus: 200,\n      response: {\n        ok: true,\n        status: 'ok',\n        errorCode: '',\n        requestId,\n        projectId,\n        insufficientEvidence: true,\n        answer: REFUSAL_MESSAGE,\n        claims: [],\n        citations: [],\n        citationCount: 0,\n        rejectedCitations: 0,\n        cacheHit: false,\n        stages: sanitizeStages(timingsMs),\n        timingsMs,\n        queryAnalysis,\n        searchModeRequested: pickEnum(auth.searchMode, searchModes, 'hybrid'),\n        rerankerModeRequested: pickEnum(auth.rerankerMode, rerankerModes, 'heuristic'),\n        answerModeRequested: pickEnum(auth.answerMode, answerModes, 'extractive'),\n        responseStyle,\n      },\n    },\n  }];\n}\n\nconst askErrorCode = sanitizeErrorCode(raw.code) || sanitizeErrorCode(raw.errorCode);\nconst askHasError = Boolean(raw.error) || Boolean(askErrorCode);\nconst hasAnswerShape = typeof raw.answer === 'string' || typeof raw.insufficientEvidence === 'boolean';\nif (askHasError || !hasAnswerShape) {\n  const errorCode = askHasError\n    ? (askErrorCode || 'ASK_REQUEST_FAILED')\n    : 'INVALID_ASK_RESPONSE';\n  return [{ json: buildErrorResponse(502, errorCode) }];\n}\n\nconst citations = sanitizeCitations(raw.citations);\nconst claims = sanitizeClaims(raw.claims);\nconst timingsMs = sanitizeTimings(raw.timingsMs);\nlet stages = sanitizeStages(raw.stages);\nif (stages.length === 0) {\n  stages = sanitizeStages(timingsMs);\n}\nconst citationCount = Array.isArray(raw.citations)\n  ? citations.length\n  : nonNegInt(raw.citationCount, 0);\n\nreturn [{\n  json: {\n    httpStatus: 200,\n    response: {\n      ok: true,\n      status: 'ok',\n      errorCode: '',\n      requestId,\n      projectId,\n      insufficientEvidence: raw.insufficientEvidence === true,\n      answer: pickString(raw.answer, 12000),\n      claims,\n      citations,\n      comparisonTable: sanitizeComparisonTable(raw.comparisonTable),\n      limitations: sanitizeStringList(raw.limitations, 20, 500),\n      missingEvidence: sanitizeStringList(raw.missingEvidence, 20, 500),\n      citationCount,\n      rejectedCitations: nonNegInt(raw.rejectedCitations, 0),\n      cacheHit: raw.cacheHit === true,\n      stages,\n      timingsMs,\n      queryAnalysis,\n      searchModeRequested: pickEnum(raw.searchModeRequested, searchModes, pickEnum(auth.searchMode, searchModes, 'hybrid')),\n      searchModeActual: pickEnum(raw.searchModeActual, searchModes),\n      rerankerModeActual: pickEnum(raw.rerankerModeActual, rerankerModes),\n      rerankFallbackReason: pickString(raw.rerankFallbackReason, 300),\n      answerModeActual: pickEnum(raw.answerModeActual, answerModes),\n      responseStyle: pickEnum(raw.responseStyle, responseStyles, responseStyle),\n      promptVersion: pickString(raw.promptVersion, 64),\n    },\n  },\n}];\n"
+      },
+      "id": "80000000-0000-4000-8000-000000000010",
+      "name": "脱敏汇总与返回响应",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        340
+      ],
+      "notes": "汇总回答或构造拒答响应：只输出白名单字段（status、errorCode、requestId、projectId、insufficientEvidence、answer、claims、引用元数据、citationCount、rejectedCitations、cacheHit、stages、timingsMs、queryAnalysis 等）；剥离原始引文长文本、切片正文、未知字段、API Key 与环境变量；检索/回答失败返回 502 与固定 errorCode。"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.httpStatus }}"
+        }
+      },
+      "id": "80000000-0000-4000-8000-000000000011",
+      "name": "返回 RAG 查询响应",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2340,
+        340
+      ],
+      "notes": "按 httpStatus 返回最终脱敏 JSON 响应（200 正常/拒答，502 下游查询失败），响应体仅来自「脱敏汇总与返回响应」白名单对象。"
+    }
+  ],
+  "connections": {
+    "Webhook 触发": {
+      "main": [
+        [
+          {
+            "node": "鉴权与参数校验",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "鉴权与参数校验": {
+      "main": [
+        [
+          {
+            "node": "是否通过校验",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是否通过校验": {
+      "main": [
+        [
+          {
+            "node": "调用查询分析",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "返回鉴权或参数错误",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调用查询分析": {
+      "main": [
+        [
+          {
+            "node": "调用检索与重排序",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调用检索与重排序": {
+      "main": [
+        [
+          {
+            "node": "汇总候选ID与证据充分性判断",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "汇总候选ID与证据充分性判断": {
+      "main": [
+        [
+          {
+            "node": "是否调用回答生成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是否调用回答生成": {
+      "main": [
+        [
+          {
+            "node": "调用 RAG 回答与引用核验",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "脱敏汇总与返回响应",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调用 RAG 回答与引用核验": {
+      "main": [
+        [
+          {
+            "node": "脱敏汇总与返回响应",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "脱敏汇总与返回响应": {
+      "main": [
+        [
+          {
+            "node": "返回 RAG 查询响应",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000005",
+  "meta": {
+    "instanceId": "researchflow-local-template"
+  },
+  "tags": [],
+  "pinData": {}
+}

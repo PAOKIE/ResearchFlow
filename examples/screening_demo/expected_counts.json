@@ -1,0 +1,51 @@
+{
+  "total": 11,
+  "pending": 8,
+  "screen": 5,
+  "needsAbstract": 2,
+  "fulltextReview": 1,
+  "skipped": 3,
+  "missingAbstractAmongPending": 3,
+  "createdCounts": {
+    "total": 8,
+    "screen": 5,
+    "queued": 5,
+    "running": 0,
+    "suggested": 0,
+    "needsAbstract": 2,
+    "fulltextReview": 1,
+    "failed": 0,
+    "skipped": 3
+  },
+  "completedCounts": {
+    "total": 8,
+    "screen": 5,
+    "queued": 0,
+    "running": 0,
+    "suggested": 5,
+    "needsAbstract": 2,
+    "fulltextReview": 1,
+    "failed": 0,
+    "skipped": 3
+  },
+  "routes": {
+    "R0001": "screen",
+    "R0002": "screen",
+    "R0003": "screen",
+    "R0004": "screen",
+    "R0005": "screen",
+    "R0006": "needs_abstract",
+    "R0007": "needs_abstract",
+    "R0008": "fulltext_review",
+    "R0009": "skipped",
+    "R0010": "skipped",
+    "R0011": "skipped"
+  },
+  "expectedDecisions": {
+    "R0001": "纳入",
+    "R0002": "排除",
+    "R0003": "待定",
+    "R0004": "纳入",
+    "R0005": "纳入"
+  }
+}

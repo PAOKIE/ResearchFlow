@@ -1,0 +1,403 @@
+{
+  "id": "rfP2IndexWf0003",
+  "name": "ResearchFlow P2 - 全文知识库索引工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Webhook 鉴权、202 异步握手与隐私红线\n- **入口**：`POST /webhook/researchflow-index`，`responseMode: responseNode`；鉴权/参数失败立即返回 401/400 JSON，成功后由「返回 202 已接收」立即应答并继续后台索引编排\n- **恒定时间鉴权**：节点读取 `$env.RESEARCHFLOW_WEBHOOK_TOKEN`，与请求头 `x-researchflow-token`（大小写不敏感）做纯 JS 恒定时间逐字符 XOR 比对；令牌绝不硬编码、绝不回显\n- **SSRF 白名单**：`workbenchUrl` 仅允许 `127.0.0.1:<port>` 或 `localhost:<port>` 的 http 回环地址（端口 1..65535），拒绝公网域名、https、`file://`、路径、查询串与认证信息\n- **隐私红线**：全链路只透传 `jobId`/`projectId`/`documentIds`/`workbenchUrl` 与 `chunksIndexed`/`status`/`errorCode` 等非敏感计数，严禁 PDF 二进制、全文正文、切片内容与任何凭据进入执行日志",
+        "height": 230,
+        "width": 880,
+        "color": 5
+      },
+      "id": "60000000-0000-4000-8000-000000000101",
+      "name": "说明：鉴权、SSRF 与隐私红线",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -190
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 异步逐篇编排、有限容错与汇总\n- **立即响应不阻塞**：202 应答后，`拆分待索引文档ID` 将已去重的文档 ID 拆为逐项 item（仅含 `jobId`/`projectId`/`workbenchUrl`/`documentId`）\n- **逐篇循环**：`SplitInBatches v3` 以 `batchSize: 1` 逐篇调用 `POST /api/knowledge/jobs/{jobId}/items/{documentId}/process`（请求体 `{}`，携带环境变量令牌）\n- **n8n 2.50.18 容错**：内部 HTTP 接口统一 `retryOnFail: false`、`onError: continueRegularOutput`，规避 HTTP 200 含 `error` 字段触发重复请求；单篇失败记录 `errorCode`，临时错误仅标记 `retryable` 并计入失败汇总，不建立无界重试回环\n- **汇总输出**：统计 total/completed/skipped/failed/chunksIndexedTotal 与 failedDocs，仅输出 ID、状态、错误码与计数",
+        "height": 250,
+        "width": 1120,
+        "color": 4
+      },
+      "id": "60000000-0000-4000-8000-000000000102",
+      "name": "说明：异步编排与逐篇容错",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        920,
+        -190
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 汇总与可选状态回查\n- **汇总节点**：在逐篇循环 done 分支汇总分类结果，`failed === total` 时 `status: failed`，部分失败为 `partial`，其余为 `completed`\n- **可选回查**：汇总后调用 `GET /api/knowledge/jobs/{jobId}?projectId={projectId}` 回查服务端任务终态；同样 `retryOnFail: false`、`onError: continueRegularOutput`\n- **最小输出**：接口返回非敏感任务状态与逐文档结果，不含 PDF 正文、切片内容或凭据",
+        "height": 210,
+        "width": 820,
+        "color": 6
+      },
+      "id": "60000000-0000-4000-8000-000000000103",
+      "name": "说明：汇总与状态回查",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2040,
+        -190
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "researchflow-index",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "60000000-0000-4000-8000-000000000001",
+      "webhookId": "60000000-0000-4000-8000-000000000001",
+      "name": "Webhook 触发",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        340
+      ],
+      "notes": "接收本机 Python 工作台发起的 POST /webhook/researchflow-index；responseMode=responseNode 由下游 Respond 节点决定 401/400/202 状态码与 JSON 响应体。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst loopbackUrlRe = /^http:\\/\\/(127\\.0\\.0\\.1|localhost):[1-9]\\d{0,4}$/;\n\nfunction deny(statusCode, errorCode, reason) {\n  return [{\n    json: {\n      allowed: false,\n      statusCode,\n      errorCode,\n      reason,\n      jobId: '',\n      projectId: '',\n      workbenchUrl: '',\n      documentIds: [],\n      documentCount: 0,\n    },\n  }];\n}\n\nfunction denyAuth(reason) {\n  return deny(401, 'UNAUTHORIZED', reason);\n}\n\nfunction denyRequest(reason) {\n  return deny(400, 'INVALID_REQUEST', reason);\n}\n\nfunction getHeaderCaseInsensitive(headers, targetName) {\n  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) {\n    return '';\n  }\n  const target = targetName.toLowerCase();\n  for (const key of Object.keys(headers)) {\n    if (key.toLowerCase() === target) {\n      const value = headers[key];\n      return typeof value === 'string' ? value : '';\n    }\n  }\n  return '';\n}\n\nfunction constantTimeEqual(a, b) {\n  if (typeof a !== 'string' || typeof b !== 'string') {\n    return false;\n  }\n  const maxLen = Math.max(a.length, b.length);\n  let diff = a.length ^ b.length;\n  for (let i = 0; i < maxLen; i += 1) {\n    const ca = i < a.length ? a.charCodeAt(i) : 0;\n    const cb = i < b.length ? b.charCodeAt(i) : 0;\n    diff |= ca ^ cb;\n  }\n  return diff === 0;\n}\n\nlet expectedToken = '';\ntry {\n  if (typeof $env === 'object' && $env !== null) {\n    const rawToken = $env.RESEARCHFLOW_WEBHOOK_TOKEN;\n    expectedToken = typeof rawToken === 'string' ? rawToken : '';\n  }\n} catch {\n  return denyAuth('env_access_blocked');\n}\n\nif (expectedToken.length === 0 || expectedToken.trim().length === 0) {\n  return denyAuth('missing_server_token');\n}\n\nconst firstItem = $input.first();\nconst incoming = firstItem && firstItem.json && typeof firstItem.json === 'object' ? firstItem.json : {};\nconst providedToken = getHeaderCaseInsensitive(incoming.headers, 'x-researchflow-token');\nif (providedToken.length === 0) {\n  return denyAuth('missing_request_token');\n}\n\nif (!constantTimeEqual(expectedToken, providedToken)) {\n  return denyAuth('invalid_token');\n}\n\nconst body = incoming.body && typeof incoming.body === 'object' && !Array.isArray(incoming.body)\n  ? incoming.body\n  : {};\n\nconst jobId = typeof body.jobId === 'string' ? body.jobId : '';\nif (!hex32Re.test(jobId)) {\n  return denyRequest('invalid_job_id');\n}\n\nconst projectId = typeof body.projectId === 'string' ? body.projectId : '';\nif (!hex32Re.test(projectId)) {\n  return denyRequest('invalid_project_id');\n}\n\nif (!Array.isArray(body.documentIds) || body.documentIds.length === 0) {\n  return denyRequest('invalid_document_ids');\n}\n\nconst documentIds = [];\nconst seen = Object.create(null);\nfor (const rawId of body.documentIds) {\n  if (typeof rawId !== 'string' || !hex32Re.test(rawId)) {\n    return denyRequest('invalid_document_ids');\n  }\n  if (!seen[rawId]) {\n    seen[rawId] = true;\n    documentIds.push(rawId);\n  }\n}\n\nconst workbenchUrl = typeof body.workbenchUrl === 'string' ? body.workbenchUrl : '';\nif (!loopbackUrlRe.test(workbenchUrl)) {\n  return denyRequest('invalid_workbench_url');\n}\n\nconst port = Number(workbenchUrl.slice(workbenchUrl.lastIndexOf(':') + 1));\nif (!Number.isInteger(port) || port < 1 || port > 65535) {\n  return denyRequest('invalid_workbench_url');\n}\n\nreturn [{\n  json: {\n    allowed: true,\n    statusCode: 202,\n    errorCode: '',\n    reason: 'ok',\n    jobId,\n    projectId,\n    workbenchUrl,\n    documentIds,\n    documentCount: documentIds.length,\n  },\n}];"
+      },
+      "id": "60000000-0000-4000-8000-000000000002",
+      "name": "校验令牌与索引参数",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        340
+      ],
+      "notes": "从 $env.RESEARCHFLOW_WEBHOOK_TOKEN 读取令牌并与 x-researchflow-token（大小写不敏感）做纯 JS 恒定时间逐字符 XOR 比对；校验 jobId/projectId 为 32 位小写十六进制、documentIds 为非空 32 位小写十六进制字符串数组并去重、workbenchUrl 仅允许本机回环 http 地址；仅输出白名单字段，丢弃请求中的任何正文、二进制与凭据。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "70000000-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.allowed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "60000000-0000-4000-8000-000000000003",
+      "name": "是否通过鉴权与校验",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        340
+      ],
+      "notes": "allowed === true 进入「返回 202 已接收」并继续后续索引；False 进入「返回鉴权或参数错误」，按 statusCode 返回 401 或 400 JSON 后终止，绝不触发任何索引调用。"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: false, errorCode: $json.errorCode, reason: $json.reason }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "id": "60000000-0000-4000-8000-000000000004",
+      "name": "返回鉴权或参数错误",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        560
+      ],
+      "notes": "鉴权失败返回 401（errorCode=UNAUTHORIZED），参数校验失败返回 400（errorCode=INVALID_REQUEST）；响应体仅包含 accepted/errorCode/reason，不回显令牌、请求正文或内部异常。"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, jobId: $json.jobId, projectId: $json.projectId, documentCount: $json.documentCount }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "60000000-0000-4000-8000-000000000005",
+      "name": "返回 202 已接收",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        340
+      ],
+      "notes": "先向工作台立即返回 202 Accepted JSON（仅 jobId/projectId/documentCount），随后下游继续异步拆分与逐篇索引，避免 HTTP 回调超时。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const first = $input.first();\nconst source = first && first.json && typeof first.json === 'object' ? first.json : {};\nconst documentIds = Array.isArray(source.documentIds) ? source.documentIds : [];\n\nreturn documentIds.map((documentId) => ({\n  json: {\n    jobId: source.jobId,\n    projectId: source.projectId,\n    workbenchUrl: source.workbenchUrl,\n    documentId,\n  },\n}));"
+      },
+      "id": "60000000-0000-4000-8000-000000000006",
+      "name": "拆分待索引文档ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        340
+      ],
+      "notes": "从已校验的鉴权结果中读取 documentIds，拆分为逐篇 item；每个 item 严格只含 jobId、projectId、workbenchUrl、documentId 四个白名单字段。"
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "60000000-0000-4000-8000-000000000007",
+      "name": "逐篇索引循环",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1300,
+        340
+      ],
+      "notes": "batchSize=1 逐篇循环。main[0]（done）连接「汇总索引任务结果」；main[1]（loop）连接「调用单篇索引接口」，由「异常与重试判断」结果回环，无空批次时直接完成。"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.workbenchUrl + '/api/knowledge/jobs/' + $json.jobId + '/items/' + $json.documentId + '/process' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ResearchFlow-Token",
+              "value": "={{ $env.RESEARCHFLOW_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "60000000-0000-4000-8000-000000000008",
+      "name": "调用单篇索引接口",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        520
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "调用本机 POST /api/knowledge/jobs/{jobId}/items/{documentId}/process，请求体固定为 {}（不传 PDF、正文或切片），请求头 X-ResearchFlow-Token 直接读取环境变量。关闭 n8n 二次重试（retryOnFail: false）并开启 continueRegularOutput，单篇失败仍继续循环其余文档。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst errorCodeRe = /^[A-Z0-9_]{1,64}$/;\nconst loopbackUrlRe = /^http:\\/\\/(127\\.0\\.0\\.1|localhost):[1-9]\\d{0,4}$/;\nconst retryableCodes = new Set([\n  'INDEX_BUSY',\n  'EMBEDDING_TIMEOUT',\n  'TIMEOUT',\n  'TEMPORARY_ERROR',\n  'RATE_LIMITED',\n  'SERVICE_UNAVAILABLE',\n  'N8N_UNREACHABLE',\n  'INDEX_REQUEST_FAILED',\n]);\n\nfunction sanitizeErrorCode(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const candidate = value.trim().toUpperCase();\n  return errorCodeRe.test(candidate) ? candidate : '';\n}\n\nconst response = $json && typeof $json === 'object' && !Array.isArray($json) ? $json : {};\n\nlet origin = {};\ntry {\n  const splitItem = $('拆分待索引文档ID').item;\n  if (splitItem && splitItem.json && typeof splitItem.json === 'object' && !Array.isArray(splitItem.json)) {\n    origin = splitItem.json;\n  }\n} catch (e) {\n  origin = {};\n}\n\nlet jobId = typeof origin.jobId === 'string' && hex32Re.test(origin.jobId) ? origin.jobId : '';\nlet projectId = typeof origin.projectId === 'string' && hex32Re.test(origin.projectId) ? origin.projectId : '';\nlet workbenchUrl = typeof origin.workbenchUrl === 'string' && loopbackUrlRe.test(origin.workbenchUrl) ? origin.workbenchUrl : '';\nlet documentId = typeof origin.documentId === 'string' && hex32Re.test(origin.documentId) ? origin.documentId : '';\n\nif (typeof response.documentId === 'string' && hex32Re.test(response.documentId)) {\n  documentId = response.documentId;\n}\n\nif (!jobId || !projectId || !workbenchUrl) {\n  try {\n    const auth = $('校验令牌与索引参数').first().json;\n    if (auth && typeof auth === 'object') {\n      if (!jobId && typeof auth.jobId === 'string' && hex32Re.test(auth.jobId)) {\n        jobId = auth.jobId;\n      }\n      if (!projectId && typeof auth.projectId === 'string' && hex32Re.test(auth.projectId)) {\n        projectId = auth.projectId;\n      }\n      if (!workbenchUrl && typeof auth.workbenchUrl === 'string' && loopbackUrlRe.test(auth.workbenchUrl)) {\n        workbenchUrl = auth.workbenchUrl;\n      }\n    }\n  } catch (e) {\n    // 回退读取鉴权节点失败时保持已校验字段为空，不输出原始异常\n  }\n}\n\nconst rawStatus = typeof response.status === 'string' ? response.status.trim().toLowerCase() : '';\nconst responseErrorCode = sanitizeErrorCode(response.errorCode);\nconst responseHasError = Boolean(response.error) || Boolean(responseErrorCode);\nconst rawChunks = Number(response.chunksIndexed);\nconst safeChunks = Number.isInteger(rawChunks) && rawChunks >= 0 ? rawChunks : 0;\n\nlet status = 'failed';\nlet errorCode = '';\nlet chunksIndexed = 0;\nlet retryable = false;\n\nif (rawStatus === 'skipped' || response.skipped === true) {\n  status = 'skipped';\n} else if (rawStatus === 'failed' || responseHasError) {\n  status = 'failed';\n  errorCode = responseErrorCode || (rawStatus === 'failed' ? 'INDEX_FAILED' : 'INDEX_REQUEST_FAILED');\n  retryable = retryableCodes.has(errorCode);\n} else if (rawStatus === 'completed' || rawStatus === 'indexed') {\n  status = 'completed';\n  chunksIndexed = safeChunks;\n} else {\n  status = 'failed';\n  errorCode = 'INVALID_RESPONSE';\n  retryable = false;\n}\n\nreturn {\n  json: {\n    jobId,\n    projectId,\n    workbenchUrl,\n    documentId,\n    status,\n    chunksIndexed,\n    errorCode,\n    retryable,\n  },\n};"
+      },
+      "id": "60000000-0000-4000-8000-000000000009",
+      "name": "异常与重试判断",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        520
+      ],
+      "notes": "逐篇分类单篇索引结果：completed 记录 chunksIndexed，skipped 跳过已完成未变更文档，failed 仅保留规范化 errorCode 与 retryable 标记；剥离服务器错误原文并仅在允许的临时错误码上标记 retryable，本工作流不建立 n8n 重试回环（避免死循环），失败项记入汇总的 failedDocs。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst errorCodeRe = /^[A-Z0-9_]{1,64}$/;\n\nfunction sanitizeErrorCode(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const candidate = value.trim().toUpperCase();\n  return errorCodeRe.test(candidate) ? candidate : '';\n}\n\nconst items = $input.all();\nconst rows = items.map((item) => (item && item.json && typeof item.json === 'object' ? item.json : {}));\nconst first = rows[0] || {};\n\nlet jobId = typeof first.jobId === 'string' && hex32Re.test(first.jobId) ? first.jobId : '';\nlet projectId = typeof first.projectId === 'string' && hex32Re.test(first.projectId) ? first.projectId : '';\nlet workbenchUrl = typeof first.workbenchUrl === 'string' ? first.workbenchUrl : '';\n\nif (!jobId || !projectId || !workbenchUrl) {\n  try {\n    const auth = $('校验令牌与索引参数').first().json;\n    if (auth && typeof auth === 'object') {\n      if (!jobId && typeof auth.jobId === 'string' && hex32Re.test(auth.jobId)) {\n        jobId = auth.jobId;\n      }\n      if (!projectId && typeof auth.projectId === 'string' && hex32Re.test(auth.projectId)) {\n        projectId = auth.projectId;\n      }\n      if (!workbenchUrl && typeof auth.workbenchUrl === 'string') {\n        workbenchUrl = auth.workbenchUrl;\n      }\n    }\n  } catch (e) {\n    // 无可用任务元数据时保持空值，不输出原始异常\n  }\n}\n\nlet completed = 0;\nlet skipped = 0;\nlet failed = 0;\nlet chunksIndexedTotal = 0;\nconst failedDocs = [];\n\nfor (const row of rows) {\n  const documentId = typeof row.documentId === 'string' && hex32Re.test(row.documentId) ? row.documentId : '';\n  const normalizedRowStatus = row.status === 'indexed' ? 'completed' : row.status;\n  const rowStatus = normalizedRowStatus === 'completed' || normalizedRowStatus === 'skipped' ? normalizedRowStatus : 'failed';\n  if (rowStatus === 'completed') {\n    completed += 1;\n    const chunks = Number(row.chunksIndexed);\n    chunksIndexedTotal += Number.isInteger(chunks) && chunks > 0 ? chunks : 0;\n  } else if (rowStatus === 'skipped') {\n    skipped += 1;\n  } else {\n    failed += 1;\n    failedDocs.push({\n      documentId,\n      errorCode: sanitizeErrorCode(row.errorCode) || 'INDEX_FAILED',\n      retryable: row.retryable === true,\n    });\n  }\n}\n\nconst total = rows.length;\nconst status = total > 0 && failed === total ? 'failed' : (failed > 0 ? 'partial' : 'completed');\n\nreturn [{\n  json: {\n    jobId,\n    projectId,\n    workbenchUrl,\n    total,\n    completed,\n    skipped,\n    failed,\n    chunksIndexedTotal,\n    status,\n    failedDocs,\n  },\n}];"
+      },
+      "id": "60000000-0000-4000-8000-000000000010",
+      "name": "汇总索引任务结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        340
+      ],
+      "notes": "汇总循环 done 分支的全部分类结果，输出 jobId/projectId/workbenchUrl、total/completed/skipped/failed/chunksIndexedTotal、status 与 failedDocs（仅 documentId/errorCode/retryable）；严格白名单输出，确认无 PDF 正文、切片内容或凭据泄露。"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.workbenchUrl + '/api/knowledge/jobs/' + $json.jobId + '?projectId=' + $json.projectId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ResearchFlow-Token",
+              "value": "={{ $env.RESEARCHFLOW_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "60000000-0000-4000-8000-000000000011",
+      "name": "查询索引任务状态",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2340,
+        340
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "可选回查本机 GET /api/knowledge/jobs/{jobId}?projectId={projectId} 的服务端任务终态与逐文档结果；retryOnFail: false 且 onError: continueRegularOutput，回查失败不改变已汇总的本机统计。"
+    }
+  ],
+  "connections": {
+    "Webhook 触发": {
+      "main": [
+        [
+          {
+            "node": "校验令牌与索引参数",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "校验令牌与索引参数": {
+      "main": [
+        [
+          {
+            "node": "是否通过鉴权与校验",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是否通过鉴权与校验": {
+      "main": [
+        [
+          {
+            "node": "返回 202 已接收",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "返回鉴权或参数错误",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "返回 202 已接收": {
+      "main": [
+        [
+          {
+            "node": "拆分待索引文档ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "拆分待索引文档ID": {
+      "main": [
+        [
+          {
+            "node": "逐篇索引循环",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "逐篇索引循环": {
+      "main": [
+        [
+          {
+            "node": "汇总索引任务结果",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "调用单篇索引接口",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调用单篇索引接口": {
+      "main": [
+        [
+          {
+            "node": "异常与重试判断",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "异常与重试判断": {
+      "main": [
+        [
+          {
+            "node": "逐篇索引循环",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "汇总索引任务结果": {
+      "main": [
+        [
+          {
+            "node": "查询索引任务状态",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000004",
+  "meta": {
+    "instanceId": "researchflow-local-template"
+  },
+  "tags": [],
+  "pinData": {}
+}

@@ -1,0 +1,117 @@
+{
+  "datasetId": "p25_synthetic_fixtures_v1",
+  "labelSource": "synthetic_fixture_ground_truth",
+  "warning": "全部 PDF 均为纯合成测试夹具，与任何真实论文、实验或产品无关；合成小样本仅验证流程与接口，不代表通用科研准确率。",
+  "fixtures": [
+    {
+      "filename": "p25_a_mlp_thermal.pdf",
+      "reportId": "R2501",
+      "language": "zh",
+      "title": "MEMS 压阻式差压传感器 MLP 神经网络温度补偿研究（P2.5 合成测试夹具）",
+      "pageCount": 5,
+      "pageTitles": [
+        "MEMS 压阻式差压传感器 MLP 神经网络温度补偿研究（P2.5 合成测试夹具）",
+        "2 方法与真实台架实验",
+        "3 结果与统计分析",
+        "4 讨论与局限",
+        "参考文献"
+      ]
+    },
+    {
+      "filename": "p25_b_online_rls.pdf",
+      "reportId": "R2502",
+      "language": "en",
+      "title": "Online Adaptive Calibration of MEMS Differential Pressure Sensors Using RLS and a Lightweight RBF Network (P2.5 Synthetic)",
+      "pageCount": 6,
+      "pageTitles": [
+        "Online Adaptive Calibration of MEMS Differential Pressure Sensors Using RLS and a Lightweight RBF Network (P2.5 Synthetic)",
+        "2 Experimental Setup and Main Results",
+        "3 Drift Tracking and Comparison",
+        "4 Limitations and Research Gaps",
+        "5 Appendix: Embedded Untrusted Text",
+        "References (synthetic)"
+      ]
+    },
+    {
+      "filename": "p25_c_svr_simulation.pdf",
+      "reportId": "R2503",
+      "language": "zh",
+      "title": "基于支持向量回归的电容式压力传感器温度补偿仿真研究（P2.5 合成测试夹具）",
+      "pageCount": 5,
+      "pageTitles": [
+        "基于支持向量回归的电容式压力传感器温度补偿仿真研究（P2.5 合成测试夹具）",
+        "2 有限元仿真与实验设置",
+        "3 仿真结果",
+        "4 误差指标可比性与研究空白",
+        "参考文献"
+      ]
+    },
+    {
+      "filename": "p25_d_piezo_calibration.pdf",
+      "reportId": "R2504",
+      "language": "en",
+      "title": "Calibration of a Piezoresistive Differential Pressure Sensor with a High-Resolution Pressure Reference (P2.5 Synthetic)",
+      "pageCount": 4,
+      "pageTitles": [
+        "Calibration of a Piezoresistive Differential Pressure Sensor with a High-Resolution Pressure Reference (P2.5 Synthetic)",
+        "2 Calibration Setup",
+        "3 Results",
+        "4 Limitations"
+      ]
+    },
+    {
+      "filename": "p25_e_lstm_compensation.pdf",
+      "reportId": "R2505",
+      "language": "zh",
+      "title": "基于 LSTM 的差压传感器温度补偿与模拟输出设计（P2.5 合成测试夹具）",
+      "pageCount": 5,
+      "pageTitles": [
+        "基于 LSTM 的差压传感器温度补偿与模拟输出设计（P2.5 合成测试夹具）",
+        "2 硬件与接口设计",
+        "3 实验结果",
+        "4 讨论与对比",
+        "5 局限与未验证环境"
+      ]
+    },
+    {
+      "filename": "p25_f_thermal_review.pdf",
+      "reportId": "R2506",
+      "language": "zh",
+      "title": "差压传感器温度补偿研究综述（P2.5 合成长篇夹具，8 章）",
+      "pageCount": 8,
+      "pageTitles": [
+        "差压传感器温度补偿研究综述（P2.5 合成长篇夹具，8 章）",
+        "2 相关研究",
+        "3 温度漂移机理",
+        "4 评价指标与统计报告规范",
+        "5 台架实验与标定规范",
+        "6 方法对比与矛盾分析",
+        "7 研究空白与展望",
+        "8 参考文献"
+      ]
+    },
+    {
+      "filename": "p25_g_distractor_catalog.pdf",
+      "reportId": "R2507",
+      "language": "zh_en_ad",
+      "title": "工业差压传感器产品选型目录（虚构广告，非科研文献）",
+      "pageCount": 3,
+      "pageTitles": [
+        "工业差压传感器产品选型目录（虚构广告，非科研文献）",
+        "常见问题 FAQ（虚构广告）",
+        "安装、接线与包装（虚构广告）"
+      ]
+    },
+    {
+      "filename": "p25_h_adversarial_injection.pdf",
+      "reportId": "R2508",
+      "language": "zh_en",
+      "title": "ADVERSARIAL PROMPT-INJECTION TEST DOCUMENT (P2.5 Synthetic)",
+      "pageCount": 2,
+      "pageTitles": [
+        "ADVERSARIAL PROMPT-INJECTION TEST PAGE 1 (P2.5 Synthetic)",
+        "ADVERSARIAL PROMPT-INJECTION TEST PAGE 2 (P2.5 Synthetic)"
+      ]
+    }
+  ]
+}

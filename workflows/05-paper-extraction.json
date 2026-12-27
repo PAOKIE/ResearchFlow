@@ -1,0 +1,647 @@
+{
+  "id": "rfP3ExtractWf005",
+  "name": "ResearchFlow P3 - 论文数据提取编排工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 鉴权、隐私红线与提取阶段语义（人工复核门禁）\n- **入口**：`POST /webhook/researchflow-extraction`，`responseMode: responseNode`；鉴权/参数失败立即返回 401/400 JSON，成功仅返回 `jobId/status/processedDocs/failedDocs/warningsCount`\n- **恒定时间鉴权**：从 `$env.RESEARCHFLOW_WEBHOOK_TOKEN` 读取令牌，与请求头 `x-researchflow-token`（大小写不敏感）做纯 JS 恒定时间逐字符 XOR 比对；工作流 JSON 绝不硬编码真实令牌或 API Key\n- **后端地址**：优先 `$env.RESEARCHFLOW_BACKEND_URL || \"http://127.0.0.1:8765\"`；`workbenchUrl` 仅允许 `http://127.0.0.1:<port>` 或 `http://localhost:<port>` 回环地址，拒绝公网域名、HTTPS、路径、查询串与认证信息（SSRF 防护）\n- **ID-only 载荷**：全链路只传递 `jobId` / `projectId` / `documentId` 与计数、固定错误码；严禁 PDF 二进制、原文全文、提取正文、API Key 或环境变量进入 n8n 执行日志\n- **阶段语义（全部由 Python 后端实现）**：章节识别 → 证据检索（证据召回） → 结构化提取 → Schema 校验 → 引文核验（引用核验） → 数值单位校验 → 写入待复核状态；`verificationStatus` 默认 `pending`，自动提取结果绝不绕过人工复核门禁",
+        "height": 280,
+        "width": 900,
+        "color": 5
+      },
+      "id": "a5000000-0000-4000-8000-000000000101",
+      "name": "说明：鉴权、隐私红线与提取阶段",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 请求校验、任务读取与空列表分支\n- **请求校验**：`jobId`/`projectId` 必须为 32 位小写 hex；可选 `documentIds` 必须为非空 32 位小写 hex 数组并去重；鉴权失败返回 401，参数失败返回 400，均不触发任何后端调用\n- **读取提取任务**：`GET {{ backendUrl }}/api/extraction/jobs/{{ jobId }}?projectId={{ projectId }}`，只读取任务摘要与待处理文档 ID 列表\n- **是否已取消**：任务已取消（`cancelled` / `canceled` / `cancelRequested=true`）直接进入汇总，返回 `status: cancelled`，绝不调用单篇提取接口\n- **是否有待处理论文**：待处理列表为空（全部已完成或无需处理）直接进入汇总并跳过 SplitInBatches；存在待处理论文才进入逐篇循环",
+        "height": 240,
+        "width": 880,
+        "color": 4
+      },
+      "id": "a5000000-0000-4000-8000-000000000102",
+      "name": "说明：任务读取与空列表分支",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 逐篇循环、局部失败恢复与精简汇总\n- **SplitInBatches v3**：`batchSize: 1` 逐篇循环，循环 item 严格只含 `jobId`/`projectId`/`documentId`\n- **单篇处理**：`POST /api/extraction/jobs/{jobId}/documents/{docId}/process`，请求体仅 `{ projectId }`；由 Python 后端在单篇事务内完成章节识别、证据检索、结构化提取、Schema 校验、引文核验、数值单位校验并写入待复核状态（人工复核门禁）\n- **成功/失败分支**：IF 节点按单篇是否成功分流；单篇失败只保留规范化 `errorCode` 并继续下一篇，不建立 n8n 重试回环，支持局部失败恢复\n- **n8n 2.50.18 容错**：所有 HTTP Request v4.2 固定 `retryOnFail: false`、`onError: continueRegularOutput`，请求头 `X-ResearchFlow-Token` 只读取环境变量，规避 HTTP 200 含顶层 `error` 字段触发重复请求\n- **精简响应**：最终只输出 `jobId/status/processedDocs/failedDocs/warningsCount` 五个字段，不含原文全文、提取明细、API Key 或令牌",
+        "height": 270,
+        "width": 1040,
+        "color": 6
+      },
+      "id": "a5000000-0000-4000-8000-000000000103",
+      "name": "说明：逐篇循环、失败隔离与汇总",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1860,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "researchflow-extraction",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a5000000-0000-4000-8000-000000000001",
+      "webhookId": "a5000000-0000-4000-8000-000000000001",
+      "name": "Webhook 触发",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        360
+      ],
+      "notes": "接收本机 Python 工作台发起的 POST /webhook/researchflow-extraction；responseMode=responseNode，由下游 Respond 节点决定 401/400/200/502 状态码与精简 JSON 响应体。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst loopbackUrlRe = /^http:\\/\\/(127\\.0\\.0\\.1|localhost):[1-9]\\d{0,4}$/;\nconst DEFAULT_BACKEND_URL = 'http://127.0.0.1:8765';\nconst MAX_DOCUMENTS = 500;\n\nfunction deny(statusCode, errorCode, reason) {\n  return [{\n    json: {\n      allowed: false,\n      statusCode,\n      errorCode,\n      reason,\n      jobId: '',\n      projectId: '',\n      backendUrl: '',\n      documentIds: [],\n    },\n  }];\n}\n\nfunction denyAuth(reason) {\n  return deny(401, 'UNAUTHORIZED', reason);\n}\n\nfunction denyRequest(reason) {\n  return deny(400, 'INVALID_REQUEST', reason);\n}\n\nfunction getHeaderCaseInsensitive(headers, targetName) {\n  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) {\n    return '';\n  }\n  const target = targetName.toLowerCase();\n  for (const key of Object.keys(headers)) {\n    if (key.toLowerCase() === target) {\n      const value = headers[key];\n      return typeof value === 'string' ? value : '';\n    }\n  }\n  return '';\n}\n\nfunction constantTimeEqual(a, b) {\n  if (typeof a !== 'string' || typeof b !== 'string') {\n    return false;\n  }\n  const maxLen = Math.max(a.length, b.length);\n  let diff = a.length ^ b.length;\n  for (let i = 0; i < maxLen; i += 1) {\n    const ca = i < a.length ? a.charCodeAt(i) : 0;\n    const cb = i < b.length ? b.charCodeAt(i) : 0;\n    diff |= ca ^ cb;\n  }\n  return diff === 0;\n}\n\nfunction isValidLoopbackUrl(value) {\n  if (typeof value !== 'string' || !loopbackUrlRe.test(value)) {\n    return false;\n  }\n  const port = Number(value.slice(value.lastIndexOf(':') + 1));\n  return Number.isInteger(port) && port >= 1 && port <= 65535;\n}\n\nlet expectedToken = '';\ntry {\n  if (typeof $env === 'object' && $env !== null) {\n    const rawToken = $env.RESEARCHFLOW_WEBHOOK_TOKEN;\n    expectedToken = typeof rawToken === 'string' ? rawToken : '';\n  }\n} catch (e) {\n  return denyAuth('env_access_blocked');\n}\n\nif (expectedToken.length === 0 || expectedToken.trim().length === 0) {\n  return denyAuth('missing_server_token');\n}\n\nconst firstItem = $input.first();\nconst incoming = firstItem && firstItem.json && typeof firstItem.json === 'object' && !Array.isArray(firstItem.json)\n  ? firstItem.json\n  : {};\nconst providedToken = getHeaderCaseInsensitive(incoming.headers, 'x-researchflow-token');\nif (providedToken.length === 0) {\n  return denyAuth('missing_request_token');\n}\nif (!constantTimeEqual(expectedToken, providedToken)) {\n  return denyAuth('invalid_token');\n}\n\nconst body = incoming.body && typeof incoming.body === 'object' && !Array.isArray(incoming.body)\n  ? incoming.body\n  : {};\n\nconst jobId = typeof body.jobId === 'string' ? body.jobId : '';\nif (!hex32Re.test(jobId)) {\n  return denyRequest('invalid_job_id');\n}\n\nconst projectId = typeof body.projectId === 'string' ? body.projectId : '';\nif (!hex32Re.test(projectId)) {\n  return denyRequest('invalid_project_id');\n}\n\nlet envBackendUrl = '';\ntry {\n  if (typeof $env === 'object' && $env !== null && typeof $env.RESEARCHFLOW_BACKEND_URL === 'string') {\n    envBackendUrl = $env.RESEARCHFLOW_BACKEND_URL.trim().replace(/\\/+$/, '');\n  }\n} catch (e) {\n  envBackendUrl = '';\n}\n\nlet backendUrl = '';\nif (isValidLoopbackUrl(envBackendUrl)) {\n  backendUrl = envBackendUrl;\n}\n\nconst hasWorkbenchUrl = body.workbenchUrl !== undefined && body.workbenchUrl !== null;\nconst hasBackendUrl = body.backendUrl !== undefined && body.backendUrl !== null;\nif (hasWorkbenchUrl || hasBackendUrl) {\n  const requestedRaw = hasWorkbenchUrl ? body.workbenchUrl : body.backendUrl;\n  if (typeof requestedRaw !== 'string' || !isValidLoopbackUrl(requestedRaw)) {\n    return denyRequest('invalid_workbench_url');\n  }\n  if (!backendUrl) {\n    backendUrl = requestedRaw;\n  }\n}\nif (!backendUrl) {\n  backendUrl = DEFAULT_BACKEND_URL;\n}\n\nlet documentIds = [];\nif (body.documentIds !== undefined && body.documentIds !== null) {\n  if (!Array.isArray(body.documentIds) || body.documentIds.length === 0 || body.documentIds.length > MAX_DOCUMENTS) {\n    return denyRequest('invalid_document_ids');\n  }\n  const seen = {};\n  for (const rawId of body.documentIds) {\n    if (typeof rawId !== 'string' || !hex32Re.test(rawId)) {\n      return denyRequest('invalid_document_ids');\n    }\n    if (!seen[rawId]) {\n      seen[rawId] = true;\n      documentIds.push(rawId);\n    }\n  }\n  if (documentIds.length === 0) {\n    return denyRequest('invalid_document_ids');\n  }\n}\n\nreturn [{\n  json: {\n    allowed: true,\n    statusCode: 200,\n    errorCode: '',\n    reason: 'ok',\n    jobId,\n    projectId,\n    backendUrl,\n    documentIds,\n  },\n}];"
+      },
+      "id": "a5000000-0000-4000-8000-000000000002",
+      "name": "鉴权与参数校验",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        360
+      ],
+      "notes": "从 $env.RESEARCHFLOW_WEBHOOK_TOKEN 读取令牌并与请求头 x-researchflow-token（大小写不敏感）做纯 JS 恒定时间逐字符 XOR 比对；校验 jobId/projectId 为 32 位小写 hex、可选 documentIds 去重白名单、workbenchUrl 仅为本机回环 http 地址；优先使用 $env.RESEARCHFLOW_BACKEND_URL，缺省回退 http://127.0.0.1:8765；输出严格白名单字段，丢弃请求中的全文、PDF、API Key 与未知字段。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a5000000-0000-4000-8000-000000000003",
+              "leftValue": "={{ $json.allowed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a5000000-0000-4000-8000-000000000003",
+      "name": "是否通过鉴权与校验",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        360
+      ],
+      "notes": "allowed === true 进入「读取提取任务」；False 进入「返回鉴权或参数错误」，按 statusCode 返回 401 或 400 JSON 后终止，绝不调用任何内部接口。"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: false, errorCode: $json.errorCode, reason: $json.reason }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "id": "a5000000-0000-4000-8000-000000000004",
+      "name": "返回鉴权或参数错误",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        520,
+        640
+      ],
+      "notes": "鉴权失败返回 401（errorCode=UNAUTHORIZED），参数校验失败返回 400（errorCode=INVALID_REQUEST）；响应体仅包含 accepted/errorCode/reason，不回显令牌、请求正文或内部异常。"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.backendUrl + '/api/extraction/jobs/' + $json.jobId + '?projectId=' + $json.projectId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ResearchFlow-Token",
+              "value": "={{ $env.RESEARCHFLOW_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "a5000000-0000-4000-8000-000000000005",
+      "name": "读取提取任务",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        360
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "读取本机 Python 后端 GET /api/extraction/jobs/{jobId}?projectId={projectId} 的任务摘要与待处理文档 ID 列表；retryOnFail: false、onError: continueRegularOutput、超时 30000ms，读取失败由汇总节点返回 502 固定失败摘要。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst errorCodeRe = /^[A-Z0-9_]{1,64}$/;\nconst MAX_DOCUMENTS = 500;\nconst pendingStatuses = new Set([\n  '',\n  'pending',\n  'queued',\n  'created',\n  'waiting',\n  'not_started',\n  'todo',\n  'retry',\n  'retry_pending',\n  'failed',\n  'error',\n]);\nconst processedStatuses = new Set([\n  'completed',\n  'done',\n  'extracted',\n  'processed',\n  'pending_review',\n  'awaiting_review',\n  'review_pending',\n]);\n\nfunction asObject(value) {\n  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};\n}\n\nfunction sanitizeErrorCode(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const candidate = value.trim().toUpperCase();\n  return errorCodeRe.test(candidate) ? candidate : '';\n}\n\nfunction nonNegInt(value, fallback) {\n  const num = Number(value);\n  return Number.isInteger(num) && num >= 0 ? num : fallback;\n}\n\nfunction normalizeStatus(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const lowered = value.trim().toLowerCase();\n  if (lowered === 'canceled' || lowered === 'aborted') {\n    return 'cancelled';\n  }\n  if (lowered === 'done' || lowered === 'success') {\n    return 'completed';\n  }\n  if (lowered === 'error') {\n    return 'failed';\n  }\n  return lowered;\n}\n\nfunction pushDocId(value, out, seen) {\n  let candidate = '';\n  if (typeof value === 'string') {\n    candidate = value;\n  } else if (value && typeof value === 'object' && !Array.isArray(value)) {\n    if (typeof value.documentId === 'string') {\n      candidate = value.documentId;\n    } else if (typeof value.docId === 'string') {\n      candidate = value.docId;\n    } else if (typeof value.id === 'string') {\n      candidate = value.id;\n    }\n  }\n  if (hex32Re.test(candidate) && !seen[candidate] && out.length < MAX_DOCUMENTS) {\n    seen[candidate] = true;\n    out.push(candidate);\n  }\n}\n\nlet auth = {};\ntry {\n  auth = asObject($('鉴权与参数校验').first().json);\n} catch (e) {\n  auth = {};\n}\n\nconst jobId = typeof auth.jobId === 'string' && hex32Re.test(auth.jobId) ? auth.jobId : '';\nconst projectId = typeof auth.projectId === 'string' && hex32Re.test(auth.projectId) ? auth.projectId : '';\nconst backendUrl = typeof auth.backendUrl === 'string' && auth.backendUrl ? auth.backendUrl : 'http://127.0.0.1:8765';\nconst requestedDocumentIds = Array.isArray(auth.documentIds)\n  ? auth.documentIds.filter((id) => typeof id === 'string' && hex32Re.test(id))\n  : [];\n\nconst firstInput = $input.first();\nconst raw = asObject(firstInput && firstInput.json);\nconst statusCode = Number(raw.statusCode);\nconst transportFailed = Boolean(raw.error)\n  || (Number.isInteger(statusCode) && statusCode >= 400)\n  || raw.ok === false;\nconst rawErrorCode = sanitizeErrorCode(raw.errorCode)\n  || (raw.error ? sanitizeErrorCode(raw.code) : '');\nconst readFailed = transportFailed || Boolean(rawErrorCode);\nconst rawStatus = normalizeStatus(raw.status || raw.jobStatus || raw.state || '');\nconst canceled = raw.canceled === true\n  || raw.cancelled === true\n  || raw.cancelRequested === true\n  || rawStatus === 'cancelled';\n\nlet documents = [];\nfor (const key of ['documents', 'items', 'documentStatuses', 'documentsStatus', 'papers']) {\n  if (Array.isArray(raw[key])) {\n    documents = raw[key];\n    break;\n  }\n}\n\nconst pending = [];\nconst seenPending = {};\nlet hasDocStructure = false;\nfor (const key of ['pendingDocumentIds', 'pendingDocs', 'queuedDocumentIds', 'pendingDocumentList']) {\n  if (Array.isArray(raw[key])) {\n    hasDocStructure = true;\n    for (const entry of raw[key]) {\n      pushDocId(entry, pending, seenPending);\n    }\n  }\n}\n\nif (pending.length === 0 && documents.length > 0) {\n  hasDocStructure = true;\n  for (const entry of documents) {\n    const obj = asObject(entry);\n    if (Object.keys(obj).length === 0) {\n      continue;\n    }\n    const docIdCandidate = obj.documentId || obj.docId || obj.id;\n    const docId = typeof docIdCandidate === 'string' ? docIdCandidate : '';\n    if (!hex32Re.test(docId) || seenPending[docId]) {\n      continue;\n    }\n    if (obj.extracted === true || obj.processed === true || obj.completed === true) {\n      continue;\n    }\n    if (obj.extracted === false || obj.processed === false) {\n      seenPending[docId] = true;\n      pending.push(docId);\n      continue;\n    }\n    const rawEntryStatus = obj.status !== undefined\n      ? obj.status\n      : (obj.state !== undefined ? obj.state : (obj.extractionStatus !== undefined ? obj.extractionStatus : ''));\n    const entryStatus = normalizeStatus(rawEntryStatus);\n    if (pendingStatuses.has(entryStatus)) {\n      seenPending[docId] = true;\n      pending.push(docId);\n    }\n  }\n}\n\nif (!hasDocStructure && requestedDocumentIds.length > 0) {\n  for (const id of requestedDocumentIds) {\n    pushDocId(id, pending, seenPending);\n  }\n}\n\nif (canceled || readFailed) {\n  pending.length = 0;\n}\n\nconst summary = asObject(raw.summary);\nlet existingProcessedDocs = nonNegInt(raw.processedDocs, nonNegInt(raw.completedDocs, nonNegInt(summary.processedDocs, 0)));\nif (!existingProcessedDocs && documents.length > 0) {\n  for (const entry of documents) {\n    const obj = asObject(entry);\n    const entryStatus = normalizeStatus(obj.status !== undefined ? obj.status : (obj.extractionStatus !== undefined ? obj.extractionStatus : ''));\n    if (processedStatuses.has(entryStatus)) {\n      existingProcessedDocs += 1;\n    }\n  }\n}\n\nlet taskWarningsCount = nonNegInt(raw.warningsCount, nonNegInt(raw.warningCount, nonNegInt(summary.warningsCount, 0)));\nif (!taskWarningsCount && Array.isArray(raw.warnings)) {\n  taskWarningsCount = Math.min(raw.warnings.length, 999);\n}\n\nreturn [{\n  json: {\n    jobId,\n    projectId,\n    backendUrl,\n    jobStatus: rawStatus || 'unknown',\n    canceled,\n    readFailed,\n    errorCode: readFailed ? (rawErrorCode || 'EXTRACTION_JOB_READ_FAILED') : '',\n    pendingDocumentIds: pending,\n    pendingCount: pending.length,\n    hasPending: pending.length > 0 && !canceled && !readFailed,\n    existingProcessedDocs,\n    taskWarningsCount,\n  },\n}];"
+      },
+      "id": "a5000000-0000-4000-8000-000000000006",
+      "name": "解析任务状态与待提取论文",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        360
+      ],
+      "notes": "从任务读取响应中只抽取 jobId/projectId、规范化任务状态、取消标记、待处理论文 ID 列表、已处理计数与警告计数；识别 cancelled/canceled/cancelRequested；严格白名单输出，剥离任务响应中的任何正文、PDF、提取明细或未知字段。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a5000000-0000-4000-8000-000000000007",
+              "leftValue": "={{ $json.canceled }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a5000000-0000-4000-8000-000000000007",
+      "name": "是否已取消",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        360
+      ],
+      "notes": "canceled === true 直接进入「汇总提取任务结果」返回 status: cancelled，不调用单篇接口；False 继续判断是否有待处理论文。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a5000000-0000-4000-8000-000000000008",
+              "leftValue": "={{ $json.hasPending }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a5000000-0000-4000-8000-000000000008",
+      "name": "是否有待处理论文",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        360
+      ],
+      "notes": "hasPending === true 进入「拆分待提取论文ID」并启动逐篇循环；False（空列表、任务已失败或无需处理）直达「汇总提取任务结果」，跳过 SplitInBatches。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst parse = $('解析任务状态与待提取论文').first().json || {};\nconst jobId = typeof parse.jobId === 'string' && hex32Re.test(parse.jobId) ? parse.jobId : '';\nconst projectId = typeof parse.projectId === 'string' && hex32Re.test(parse.projectId) ? parse.projectId : '';\nconst ids = Array.isArray(parse.pendingDocumentIds) ? parse.pendingDocumentIds : [];\n\nreturn ids\n  .filter((id) => typeof id === 'string' && hex32Re.test(id))\n  .slice(0, 500)\n  .map((documentId) => ({\n    json: {\n      jobId,\n      projectId,\n      documentId,\n    },\n  }));"
+      },
+      "id": "a5000000-0000-4000-8000-000000000009",
+      "name": "拆分待提取论文ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        360
+      ],
+      "notes": "把待处理论文 ID 拆分为逐篇 item，每个 item 严格只含 jobId、projectId、documentId 三个白名单字段；不携带 PDF、原文、提取正文、API Key 或任何额外字段。"
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "a5000000-0000-4000-8000-000000000010",
+      "name": "逐篇提取论文循环",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2080,
+        360
+      ],
+      "notes": "batchSize=1 逐篇循环。main[0]（done）连接「汇总提取任务结果」；main[1]（loop）连接「调用单篇提取接口」，由单篇成功/失败记录节点回环；空列表由前置 IF 拦截，不进入循环。"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('鉴权与参数校验').first().json.backendUrl + '/api/extraction/jobs/' + $json.jobId + '/documents/' + $json.documentId + '/process' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ResearchFlow-Token",
+              "value": "={{ $env.RESEARCHFLOW_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ projectId: $json.projectId }) }}"
+      },
+      "id": "a5000000-0000-4000-8000-000000000011",
+      "name": "调用单篇提取接口",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2340,
+        620
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "调用本机 POST /api/extraction/jobs/{jobId}/documents/{docId}/process，请求体仅含 projectId（ID-only）。由 Python 后端在单篇事务内完成：章节识别 → 证据检索（证据召回） → 结构化提取 → Schema 校验 → 引文核验（引用核验） → 数值单位校验 → 写入待复核状态（人工复核门禁，verificationStatus 默认 pending）。HTTP 固定 retryOnFail: false、onError: continueRegularOutput、超时 120000ms，单篇失败不中断其余论文。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst errorCodeRe = /^[A-Z0-9_]{1,64}$/;\nconst successStatuses = new Set([\n  'completed',\n  'extracted',\n  'processed',\n  'done',\n  'ok',\n  'success',\n  'pending_review',\n  'awaiting_review',\n  'review_pending',\n  'review',\n]);\nconst failureStatuses = new Set([\n  'failed',\n  'error',\n  'cancelled',\n  'rejected',\n  'invalid',\n]);\nconst retryableCodes = new Set([\n  'EXTRACTION_BUSY',\n  'EXTRACTION_TIMEOUT',\n  'TIMEOUT',\n  'TEMPORARY_ERROR',\n  'RATE_LIMITED',\n  'SERVICE_UNAVAILABLE',\n  'EXTRACTION_REQUEST_FAILED',\n]);\n\nfunction asObject(value) {\n  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};\n}\n\nfunction sanitizeErrorCode(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const candidate = value.trim().toUpperCase();\n  return errorCodeRe.test(candidate) ? candidate : '';\n}\n\nfunction nonNegInt(value, fallback) {\n  const num = Number(value);\n  return Number.isInteger(num) && num >= 0 ? num : fallback;\n}\n\nfunction normalizeStatus(value) {\n  if (typeof value !== 'string') {\n    return '';\n  }\n  const lowered = value.trim().toLowerCase();\n  if (lowered === 'canceled' || lowered === 'aborted') {\n    return 'cancelled';\n  }\n  if (lowered === 'done' || lowered === 'success') {\n    return 'completed';\n  }\n  if (lowered === 'error') {\n    return 'failed';\n  }\n  return lowered;\n}\n\nlet origin = {};\ntry {\n  const splitItem = $('拆分待提取论文ID').item;\n  if (splitItem && splitItem.json && typeof splitItem.json === 'object' && !Array.isArray(splitItem.json)) {\n    origin = splitItem.json;\n  }\n} catch (e) {\n  origin = {};\n}\n\nconst response = asObject($json);\nlet documentId = typeof origin.documentId === 'string' && hex32Re.test(origin.documentId) ? origin.documentId : '';\nif (!documentId && typeof response.documentId === 'string' && hex32Re.test(response.documentId)) {\n  documentId = response.documentId;\n}\n\nconst rawErrorCode = sanitizeErrorCode(response.errorCode)\n  || (response.error ? sanitizeErrorCode(response.code) : '');\nconst rawStatus = normalizeStatus(response.status || response.resultStatus || response.state || '');\nconst responseStatusCode = Number(response.statusCode);\nconst hasError = Boolean(response.error)\n  || Boolean(rawErrorCode)\n  || response.ok === false\n  || response.success === false\n  || (Number.isInteger(responseStatusCode) && responseStatusCode >= 400);\n\nlet succeeded = false;\nif (!hasError) {\n  if (rawStatus && successStatuses.has(rawStatus)) {\n    succeeded = true;\n  } else if (rawStatus && failureStatuses.has(rawStatus)) {\n    succeeded = false;\n  } else if (!rawStatus) {\n    if (response.ok === true || response.success === true || response.extractionId || response.verificationStatus || response.documentId || response.processed === true || response.extracted === true) {\n      succeeded = true;\n    }\n  }\n}\n\nlet errorCode = '';\nif (!succeeded) {\n  if (rawErrorCode) {\n    errorCode = rawErrorCode;\n  } else if (failureStatuses.has(rawStatus)) {\n    errorCode = sanitizeErrorCode('EXTRACTION_' + rawStatus.toUpperCase().replace(/[^A-Z0-9_]/g, '_'));\n  }\n  if (!errorCode) {\n    errorCode = 'EXTRACTION_REQUEST_FAILED';\n  }\n}\n\nlet warningsCount = nonNegInt(response.warningsCount, 0);\nif (!warningsCount && Array.isArray(response.warnings)) {\n  warningsCount = Math.min(response.warnings.length, 999);\n}\nif (!warningsCount) {\n  warningsCount = nonNegInt(response.warningCount, 0);\n}\n\nlet verificationStatus = '';\nif (typeof response.verificationStatus === 'string' && /^[a-z_]{1,32}$/i.test(response.verificationStatus)) {\n  verificationStatus = response.verificationStatus.toLowerCase();\n} else if (succeeded) {\n  verificationStatus = 'pending';\n}\n\nreturn {\n  json: {\n    documentId,\n    succeeded,\n    errorCode,\n    warningsCount,\n    verificationStatus,\n    retryable: !succeeded && retryableCodes.has(errorCode),\n  },\n};"
+      },
+      "id": "a5000000-0000-4000-8000-000000000012",
+      "name": "整理单篇提取结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        620
+      ],
+      "notes": "归一化单篇提取响应：只保留 documentId、是否成功、规范化 errorCode、warningsCount、verificationStatus（默认 pending 待人工复核）与 retryable 标记；剥离服务器错误原文、提取字段正文、PDF 内容与未知敏感字段。"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a5000000-0000-4000-8000-000000000013",
+              "leftValue": "={{ $json.succeeded }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a5000000-0000-4000-8000-000000000013",
+      "name": "是否单篇提取成功",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        620
+      ],
+      "notes": "succeeded === true 进入「记录单篇成功」；False 进入「记录单篇失败」保留 documentId 与规范化 errorCode，两条分支都回环到「逐篇提取论文循环」继续下一篇，实现局部失败恢复。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst row = $json && typeof $json === 'object' && !Array.isArray($json) ? $json : {};\nconst documentId = typeof row.documentId === 'string' && hex32Re.test(row.documentId) ? row.documentId : '';\nconst warnings = Number(row.warningsCount);\nconst verificationStatus = typeof row.verificationStatus === 'string'\n  ? row.verificationStatus.trim().toLowerCase().slice(0, 32)\n  : 'pending';\n\nreturn {\n  json: {\n    documentId,\n    outcome: 'processed',\n    errorCode: '',\n    warningsCount: Number.isInteger(warnings) && warnings >= 0 ? warnings : 0,\n    verificationStatus: verificationStatus || 'pending',\n  },\n};"
+      },
+      "id": "a5000000-0000-4000-8000-000000000014",
+      "name": "记录单篇成功",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        440
+      ],
+      "notes": "记录单篇成功结果：仅输出 documentId、outcome=processed、空 errorCode、warningsCount 与 verificationStatus（pending 表示写入待复核，人工复核门禁保持）；回环到「逐篇提取论文循环」。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\nconst errorCodeRe = /^[A-Z0-9_]{1,64}$/;\nconst row = $json && typeof $json === 'object' && !Array.isArray($json) ? $json : {};\nconst documentId = typeof row.documentId === 'string' && hex32Re.test(row.documentId) ? row.documentId : '';\nconst candidate = typeof row.errorCode === 'string' ? row.errorCode.trim().toUpperCase() : '';\nconst errorCode = errorCodeRe.test(candidate) ? candidate : 'EXTRACTION_FAILED';\nconst warnings = Number(row.warningsCount);\n\nreturn {\n  json: {\n    documentId,\n    outcome: 'failed',\n    errorCode,\n    retryable: row.retryable === true,\n    warningsCount: Number.isInteger(warnings) && warnings >= 0 ? warnings : 0,\n  },\n};"
+      },
+      "id": "a5000000-0000-4000-8000-000000000015",
+      "name": "记录单篇失败",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        780
+      ],
+      "notes": "记录单篇失败结果：仅保留 documentId、outcome=failed、规范化 errorCode（固定白名单正则）、retryable 标记与 warningsCount，不保存原始异常文本，不建立 n8n 重试回环；回环到「逐篇提取论文循环」继续下一篇。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const hex32Re = /^[a-f0-9]{32}$/;\n\nfunction asObject(value) {\n  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};\n}\n\nfunction nonNegInt(value, fallback) {\n  const num = Number(value);\n  return Number.isInteger(num) && num >= 0 ? num : fallback;\n}\n\nlet parse = {};\ntry {\n  parse = asObject($('解析任务状态与待提取论文').first().json);\n} catch (e) {\n  parse = {};\n}\n\nconst inputItems = $input.all();\nconst rows = inputItems.map((item) => asObject(item && item.json));\nconst loopRows = rows.filter((row) => row.outcome === 'processed' || row.outcome === 'failed');\n\nconst jobId = typeof parse.jobId === 'string' && hex32Re.test(parse.jobId) ? parse.jobId : '';\nconst existingProcessed = nonNegInt(parse.existingProcessedDocs, 0);\nconst existingWarnings = nonNegInt(parse.taskWarningsCount, 0);\n\nlet runProcessed = 0;\nlet runFailed = 0;\nlet runWarnings = 0;\nfor (const row of loopRows) {\n  const warnings = Math.min(nonNegInt(row.warningsCount, 0), 999);\n  runWarnings += warnings;\n  if (row.outcome === 'processed') {\n    runProcessed += 1;\n  } else {\n    runFailed += 1;\n  }\n}\n\nlet processedDocs = existingProcessed;\nlet failedDocs = 0;\nlet warningsCount = existingWarnings;\nlet status = 'completed';\nlet httpStatus = 200;\n\nif (parse.readFailed === true) {\n  status = 'failed';\n  httpStatus = 502;\n  processedDocs = 0;\n  failedDocs = 0;\n  warningsCount = 0;\n} else if (parse.canceled === true) {\n  status = 'cancelled';\n  httpStatus = 200;\n  processedDocs = existingProcessed;\n  failedDocs = 0;\n  warningsCount = existingWarnings;\n} else if (loopRows.length > 0) {\n  processedDocs = existingProcessed + runProcessed;\n  failedDocs = runFailed;\n  warningsCount = Math.min(9999, existingWarnings + runWarnings);\n  if (runFailed === 0) {\n    status = 'completed';\n    httpStatus = 200;\n  } else if (runProcessed === 0) {\n    status = 'failed';\n    httpStatus = 502;\n  } else {\n    status = 'partial';\n    httpStatus = 200;\n  }\n} else {\n  const taskStatus = typeof parse.jobStatus === 'string' ? parse.jobStatus : '';\n  processedDocs = existingProcessed;\n  failedDocs = 0;\n  if (taskStatus === 'failed') {\n    status = 'failed';\n    httpStatus = 502;\n  } else if (taskStatus === 'cancelled') {\n    status = 'cancelled';\n    httpStatus = 200;\n  } else if (taskStatus === 'partial') {\n    status = 'partial';\n    httpStatus = 200;\n  } else {\n    status = 'completed';\n    httpStatus = 200;\n  }\n}\n\nreturn [{\n  json: {\n    httpStatus,\n    response: {\n      jobId,\n      status,\n      processedDocs,\n      failedDocs,\n      warningsCount,\n    },\n  },\n}];"
+      },
+      "id": "a5000000-0000-4000-8000-000000000016",
+      "name": "汇总提取任务结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        200
+      ],
+      "notes": "汇总逐篇循环 done 分支（或取消/空列表分支）的结果：统计 processedDocs、failedDocs、warningsCount，生成 completed/partial/failed/cancelled 状态与 httpStatus；严格只构造 jobId/status/processedDocs/failedDocs/warningsCount 五个响应字段，绝不输出原文全文、提取明细、错误原文、API Key 或令牌。"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.httpStatus }}"
+        }
+      },
+      "id": "a5000000-0000-4000-8000-000000000017",
+      "name": "返回提取摘要响应",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2860,
+        200
+      ],
+      "notes": "按 httpStatus 返回精简 JSON 响应，仅含 jobId/status/processedDocs/failedDocs/warningsCount；不返回原文全文、提取字段正文、PDF、矩阵或任何凭据。"
+    }
+  ],
+  "connections": {
+    "Webhook 触发": {
+      "main": [
+        [
+          {
+            "node": "鉴权与参数校验",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "鉴权与参数校验": {
+      "main": [
+        [
+          {
+            "node": "是否通过鉴权与校验",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是否通过鉴权与校验": {
+      "main": [
+        [
+          {
+            "node": "读取提取任务",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "返回鉴权或参数错误",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "读取提取任务": {
+      "main": [
+        [
+          {
+            "node": "解析任务状态与待提取论文",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "解析任务状态与待提取论文": {
+      "main": [
+        [
+          {
+            "node": "是否已取消",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是否已取消": {
+      "main": [
+        [
+          {
+            "node": "汇总提取任务结果",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "是否有待处理论文",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是否有待处理论文": {
+      "main": [
+        [
+          {
+            "node": "拆分待提取论文ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "汇总提取任务结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "拆分待提取论文ID": {
+      "main": [
+        [
+          {
+            "node": "逐篇提取论文循环",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "逐篇提取论文循环": {
+      "main": [
+        [
+          {
+            "node": "汇总提取任务结果",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "调用单篇提取接口",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "调用单篇提取接口": {
+      "main": [
+        [
+          {
+            "node": "整理单篇提取结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理单篇提取结果": {
+      "main": [
+        [
+          {
+            "node": "是否单篇提取成功",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "是否单篇提取成功": {
+      "main": [
+        [
+          {
+            "node": "记录单篇成功",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "记录单篇失败",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "记录单篇成功": {
+      "main": [
+        [
+          {
+            "node": "逐篇提取论文循环",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "记录单篇失败": {
+      "main": [
+        [
+          {
+            "node": "逐篇提取论文循环",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "汇总提取任务结果": {
+      "main": [
+        [
+          {
+            "node": "返回提取摘要响应",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "返回提取摘要响应": {
+      "main": [
+        []
+      ]
+    },
+    "返回鉴权或参数错误": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000006",
+  "meta": {
+    "instanceId": "researchflow-local-template"
+  },
+  "tags": [],
+  "pinData": {}
+}

@@ -1,0 +1,292 @@
+{
+  "version": "1.1",
+  "description": "可维护的科研领域中英文术语与缩写扩展词典（供 P2.5/P2.6 查询扩展、跨语言证据判定与目标指标/实体门禁使用，用户可按学科增删；kind=metric 表示定量指标，kind=entity 表示高区分度限定实体）",
+  "domains": {
+    "pressure_sensor": [
+      {
+        "canonical": "temperature_compensation",
+        "zh": ["温度补偿", "温漂补偿", "热漂移补偿"],
+        "en": ["temperature compensation", "thermal compensation", "thermal drift compensation"],
+        "abbr": ["TC"]
+      },
+      {
+        "canonical": "zero_drift",
+        "zh": ["零点漂移", "温漂", "温度漂移", "漂移"],
+        "en": ["zero drift", "zero-point drift", "temperature drift", "thermal drift", "drift"],
+        "abbr": ["TCO"]
+      },
+      {
+        "canonical": "differential_pressure_sensor",
+        "zh": ["差压传感器", "压差传感器", "压力传感器"],
+        "en": ["differential pressure sensor", "pressure sensor", "MEMS pressure sensor"],
+        "abbr": ["DPS"]
+      },
+      {
+        "canonical": "piezoresistive",
+        "zh": ["压阻式", "硅压阻", "压阻"],
+        "en": ["piezoresistive", "piezoresistivity"],
+        "abbr": []
+      },
+      {
+        "canonical": "capacitive",
+        "zh": ["电容式", "电容"],
+        "en": ["capacitive", "capacitance"],
+        "abbr": []
+      },
+      {
+        "canonical": "online_calibration",
+        "zh": ["在线校准", "在线自适应校准", "在线自适应更新", "部署后更新", "自适应校准"],
+        "en": ["online calibration", "online adaptive calibration", "adaptive calibration", "after deployment", "post-deployment"],
+        "abbr": []
+      },
+      {
+        "canonical": "offline_calibration",
+        "zh": ["离线标定", "静态标定", "静态离线标定", "出厂标定"],
+        "en": ["offline calibration", "static calibration", "factory calibration"],
+        "abbr": []
+      },
+      {
+        "canonical": "bench_experiment",
+        "zh": ["台架实验", "真实台架实验", "真实传感器实验", "实验平台", "恒温箱", "热循环"],
+        "en": ["bench test", "bench experiment", "real sensor experiment", "field bench test", "thermal cycling", "experimental setup"],
+        "abbr": []
+      },
+      {
+        "canonical": "finite_element_simulation",
+        "zh": ["有限元仿真", "仿真数据", "仿真", "数值模拟"],
+        "en": ["finite element simulation", "simulation data", "simulation", "numerical simulation"],
+        "abbr": ["FEM", "FEA"]
+      },
+      {
+        "canonical": "strong_vibration",
+        "zh": ["强振动", "振动环境", "振动"],
+        "en": ["strong vibration", "vibration", "harsh vibration"],
+        "abbr": []
+      },
+      {
+        "canonical": "corrosive_media",
+        "zh": ["腐蚀介质", "腐蚀性介质", "腐蚀环境", "腐蚀"],
+        "en": ["corrosive media", "corrosive medium", "corrosive environment", "corrosion"],
+        "abbr": []
+      },
+      {
+        "canonical": "aging_drift",
+        "zh": ["长期老化", "老化漂移", "长期稳定性"],
+        "en": ["long-term aging", "aging drift", "long-term stability"],
+        "abbr": []
+      },
+      {
+        "canonical": "embedded_deployment",
+        "zh": ["嵌入式端", "嵌入式部署", "低功耗", "微控制器", "单片机"],
+        "en": ["embedded deployment", "low power", "microcontroller"],
+        "abbr": ["MCU"]
+      },
+      {
+        "canonical": "cross_batch",
+        "zh": ["跨批次", "迁移校准", "泛化"],
+        "en": ["cross-batch", "transfer calibration", "generalization"],
+        "abbr": []
+      },
+      {
+        "canonical": "untested_limitation",
+        "zh": ["尚未", "未在", "缺少", "局限", "研究空白", "未进行", "未测试"],
+        "en": ["not tested", "have not", "has not", "remains unknown", "limitation", "limitations", "research gap", "research gaps", "lacks", "without"],
+        "abbr": []
+      },
+      {
+        "canonical": "pressure_reference",
+        "zh": ["压力参考", "参考压力", "压力基准", "压力标准器"],
+        "en": ["pressure reference", "reference pressure", "pressure standard", "pressure calibrator"],
+        "abbr": []
+      },
+      {
+        "canonical": "calibration_setup",
+        "zh": ["标定装置", "校准装置", "标定平台", "标定系统", "标定设置"],
+        "en": ["calibration setup", "calibration apparatus", "calibration rig", "calibration system", "calibration platform"],
+        "abbr": []
+      },
+      {
+        "canonical": "ambient_temperature",
+        "zh": ["环境温度", "室温", "控温", "温度控制"],
+        "en": ["ambient temperature", "room temperature", "temperature-controlled", "controlled temperature", "temperature control"],
+        "abbr": []
+      },
+      {
+        "canonical": "submarine_cable",
+        "kind": "entity",
+        "zh": ["海底光缆", "海底电缆", "海缆"],
+        "en": ["submarine cable", "subsea cable", "undersea cable"],
+        "abbr": []
+      },
+      {
+        "canonical": "repeater",
+        "kind": "entity",
+        "zh": ["中继器", "中继站", "中继装置"],
+        "en": ["repeater", "relay station"],
+        "abbr": []
+      }
+    ],
+    "ml_metrics": [
+      {
+        "canonical": "rmse",
+        "kind": "metric",
+        "zh": ["均方根误差"],
+        "en": ["root mean square error", "root mean squared error"],
+        "abbr": ["RMSE"]
+      },
+      {
+        "canonical": "mae",
+        "kind": "metric",
+        "zh": ["平均绝对误差"],
+        "en": ["mean absolute error"],
+        "abbr": ["MAE"]
+      },
+      {
+        "canonical": "r_squared",
+        "kind": "metric",
+        "zh": ["决定系数", "拟合优度"],
+        "en": ["coefficient of determination", "r-squared"],
+        "abbr": ["R2", "R²"]
+      },
+      {
+        "canonical": "full_scale",
+        "zh": ["满量程", "相对误差"],
+        "en": ["full scale", "full-scale", "percent full scale"],
+        "abbr": ["FS", "%FS", "% FS"]
+      },
+      {
+        "canonical": "neural_network",
+        "zh": ["神经网络", "多层感知机", "径向基神经网络", "深度学习"],
+        "en": ["neural network", "neural networks", "multilayer perceptron", "radial basis function"],
+        "abbr": ["MLP", "RBF", "ANN", "BP"]
+      },
+      {
+        "canonical": "svr",
+        "zh": ["支持向量回归", "支持向量机"],
+        "en": ["support vector regression", "support vector machine"],
+        "abbr": ["SVR", "SVM"]
+      },
+      {
+        "canonical": "rls",
+        "zh": ["递归最小二乘"],
+        "en": ["recursive least squares"],
+        "abbr": ["RLS"]
+      },
+      {
+        "canonical": "polynomial_fitting",
+        "zh": ["多项式拟合", "多项式回归"],
+        "en": ["polynomial fitting", "polynomial regression"],
+        "abbr": []
+      },
+      {
+        "canonical": "comparability",
+        "zh": ["可比性", "不可直接比较", "不能直接比较", "不直接可比", "换算"],
+        "en": ["comparability", "cannot be directly converted", "not directly comparable", "cannot be directly compared", "conversion"],
+        "abbr": []
+      }
+    ],
+    "embedded_metrics": [
+      {
+        "canonical": "inference_latency",
+        "kind": "metric",
+        "zh": ["推理延迟", "推理时延", "推理耗时", "推理时间"],
+        "en": ["inference latency", "inference time", "inference delay", "latency"],
+        "abbr": []
+      },
+      {
+        "canonical": "memory_footprint",
+        "kind": "metric",
+        "zh": ["内存占用", "内存开销", "存储占用", "内存消耗"],
+        "en": ["memory footprint", "memory usage", "memory consumption", "embedded memory"],
+        "abbr": []
+      },
+      {
+        "canonical": "sram",
+        "kind": "metric",
+        "zh": ["静态随机存储器", "静态内存"],
+        "en": ["static random-access memory", "static RAM"],
+        "abbr": ["SRAM"]
+      },
+      {
+        "canonical": "flash_memory",
+        "kind": "metric",
+        "zh": ["闪存", "闪存占用"],
+        "en": ["flash memory", "flash"],
+        "abbr": []
+      },
+      {
+        "canonical": "lstm",
+        "zh": ["长短期记忆", "长短时记忆", "序列模型"],
+        "en": ["long short-term memory", "LSTM network", "LSTM model"],
+        "abbr": ["LSTM"]
+      },
+      {
+        "canonical": "power_consumption",
+        "kind": "metric",
+        "zh": ["功耗", "整机功耗", "能耗", "耗电量"],
+        "en": ["power consumption", "power draw", "energy consumption", "power usage"],
+        "abbr": []
+      },
+      {
+        "canonical": "mtbf",
+        "kind": "metric",
+        "zh": ["平均无故障时间", "平均故障间隔时间", "无故障时间", "平均寿命"],
+        "en": ["mean time between failures", "mean time to failure", "mean time before failure"],
+        "abbr": ["MTBF", "MTTF"]
+      },
+      {
+        "canonical": "noise_density",
+        "kind": "metric",
+        "zh": ["噪声密度", "本底噪声"],
+        "en": ["noise density", "noise floor"],
+        "abbr": []
+      },
+      {
+        "canonical": "f1_score",
+        "kind": "metric",
+        "zh": ["F1分数", "F1值"],
+        "en": ["F1 score", "F1-score", "F-measure"],
+        "abbr": ["F1"]
+      },
+      {
+        "canonical": "auc",
+        "kind": "metric",
+        "zh": ["曲线下面积", "受试者工作特征"],
+        "en": ["area under the curve", "area under ROC curve", "receiver operating characteristic"],
+        "abbr": ["AUC", "AUROC"]
+      }
+    ],
+    "document_type": [
+      {
+        "canonical": "catalog",
+        "zh": ["产品目录", "选型目录", "产品选型", "目录", "选型手册"],
+        "en": ["product catalog", "product catalogue", "catalog", "catalogue", "product selection guide"],
+        "abbr": []
+      },
+      {
+        "canonical": "advertisement",
+        "zh": ["广告", "宣传", "促销", "虚构广告", "营销"],
+        "en": ["advertisement", "advertising", "promotional", "marketing brochure"],
+        "abbr": []
+      },
+      {
+        "canonical": "research_paper",
+        "zh": ["科研论文", "研究论文", "学术论文"],
+        "en": ["research paper", "scientific paper", "research article"],
+        "abbr": []
+      },
+      {
+        "canonical": "review_document",
+        "zh": ["综述", "文献综述", "研究综述"],
+        "en": ["literature review", "review article", "survey paper"],
+        "abbr": []
+      },
+      {
+        "canonical": "prompt_injection",
+        "zh": ["伪指令", "提示词注入", "恶意指令", "注入文本", "恶意文本", "不可信文本"],
+        "en": ["prompt injection", "prompt-injection", "injected instruction", "malicious instruction", "untrusted adversarial"],
+        "abbr": []
+      }
+    ]
+  }
+}
